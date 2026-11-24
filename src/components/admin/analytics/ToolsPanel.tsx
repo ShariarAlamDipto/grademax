@@ -42,7 +42,7 @@ function ToolBlock({ title, stats, color }: { title: string; stats: ToolStats | 
           color={stats.failed / Math.max(attempts, 1) > 0.05 ? COLORS.pink : "var(--gm-text)"} />
         <Stat title="Time to build" value={seconds(stats.p50_ms)} note={`typical · slowest 10% over ${seconds(stats.p90_ms)}`} color={COLORS.blue} />
         <Stat title="Questions supplied" value={rate(stats.supplied, stats.requested)} note={`${num(stats.supplied)} of ${num(stats.requested)} requested`} color={COLORS.green} />
-        <Stat title="Question limit hit" value={num(stats.limit_hits)} note="students asking for more than 30" color={COLORS.amber} />
+        <Stat title="Question limit hit" value={num(stats.limit_hits)} note="students asking for more than 15" color={COLORS.amber} />
         {title.startsWith("Worksheet") && (
           <Stat title="History not saved" value={num(stats.history_failed)} note="PDF still delivered" color={stats.history_failed ? COLORS.pink : "var(--gm-text)"} />
         )}

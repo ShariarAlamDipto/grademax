@@ -5,6 +5,8 @@ import { seoSubjects, isSingleUnitEdexcelCode } from "@/lib/seo-subjects"
 import { extractPaperTokenFromSlug, formatPaperLabel, formatCambridgePaperLabel, cambridgePaperCode, normalizePaperToken, toPaperSlug } from "@/lib/paper-slugs"
 import { getPapersIndex, leafKey, sessionKey } from "@/lib/papersIndex"
 import { getCambridgeQpMap } from "@/lib/cambridge-seo"
+import { redirectToNearestPastPaper } from "@/lib/pastPaperRedirect"
+import { availabilityText, joinList, sittingsText } from "@/lib/pastPaperFacts"
 import { buildViewerHref, canSplit } from "@/lib/viewer-link"
 
 // Syllabus codes that actually have a /qp landing page. The /qp route is
@@ -251,15 +253,18 @@ export default async function PaperPage({
   const { subject: slug, year, season, paper: paperSlug } = await params
   const subj = getSubjectBySlug(slug)
   if (!subj) notFound()
+  // Old or removed paper URLs go to their nearest live page instead of a 404.
+  const requestedPath = `/past-papers/${slug}/${year}/${season}/${paperSlug}`
+  const fallBack = () => redirectToNearestPastPaper(requestedPath, slug, year, season, paperSlug)
   const parsedYear = parseYearParam(year)
-  if (parsedYear === null) notFound()
+  if (parsedYear === null) return fallBack()
   const yearLabel = String(parsedYear)
 
   const paperToken = extractPaperTokenFromSlug(paperSlug)
-  if (!paperToken) notFound()
+  if (!paperToken) return fallBack()
 
   const normalizedSeason = normalizeSeason(season)
-  if (!VALID_SEASONS.has(normalizedSeason)) notFound()
+  if (!VALID_SEASONS.has(normalizedSeason)) return fallBack()
 
   const isCambridge = boardOf(subj.level) === "cambridge"
   const seoData = seoSubjects.find(s => s.slug === slug)
@@ -274,10 +279,10 @@ export default async function PaperPage({
   // Look up the paper from the memoized build-time index — avoids per-page
   // Supabase queries (and the ISR writes that came from cold cache fills).
   const normalizedPaperSlug = toPaperSlug(paperToken)
-  if (!normalizedPaperSlug) notFound()
+  if (!normalizedPaperSlug) return fallBack()
   const { byLeaf, bySession, yearsBySubject } = await getPapersIndex()
   const hit = byLeaf.get(leafKey(slug, yearLabel, normalizedSeason, normalizedPaperSlug))
-  if (!hit) notFound()
+  if (!hit) return fallBack()
 
   const paper: PaperRow = {
     id: hit.id,
@@ -336,6 +341,13 @@ export default async function PaperPage({
         (s) => /^\d{2}$/.test(s.paperNumber.trim()) && s.paperNumber.trim().charAt(0) === componentFamily
       )
     : []
+
+  const siblingLabels = siblings.map((s) =>
+    isCambridge ? formatCambridgePaperLabel(s.paperNumber) : formatPaperLabel(s.paperNumber)
+  )
+  // displayPaper reads "Paper Unit_1" for IAL; sentences use the readable label.
+  const paperLabel = isCambridge ? displayPaper : formatPaperLabel(paper.paper_number)
+  const sittings = sittingsText(paperLabel, seasonName, [...otherYears, parsedYear], parsedYear)
 
   const jsonLd = buildJsonLd(
     slug, subj.name, level, board, catalogPath, yearLabel, normalizedSeason, seasonName, displayPaper, paper.paper_number, paper, examCode
@@ -527,12 +539,9 @@ export default async function PaperPage({
                   This page hosts the {boardLong} {level} {subj.name} ({examCode}){" "}
                   {displayPaper} from the {seasonName} {yearLabel} series
                   {fullCode ? `, component ${fullCode}` : ""}.{" "}
-                  {validPdf && validMs
-                    ? "Both the question paper and the mark scheme are free PDF downloads."
-                    : validPdf
-                    ? "The question paper is a free PDF download; the mark scheme for this sitting is not published here yet."
-                    : "The mark scheme is a free PDF download; the question paper for this sitting is not published here yet."}
+                  {availabilityText(Boolean(validPdf), Boolean(validMs))}
                 </p>
+                <p className="text-white/50 text-sm leading-relaxed mb-2">{sittings}</p>
                 {variantSiblings.length > 0 && (
                   <p className="text-white/50 text-sm leading-relaxed">
                     Cambridge sets several variants of each component for different
@@ -602,27 +611,18 @@ export default async function PaperPage({
                 <h2 className="text-lg font-bold mb-3">
                   About Edexcel {level} {subj.name} {yearLabel} {seasonName} {displayPaper}
                 </h2>
+                {/* Interpolated from this paper's own data (what is published,
+                    the other papers of the sitting, the other sittings) so the
+                    text differs between sibling pages. */}
                 <p className="text-white/60 text-sm leading-relaxed mb-2">
-                  This page provides free access to the official Pearson Edexcel {level}{" "}
-                  {subj.name}{examCode ? ` (${examCode})` : ""} {yearLabel} {seasonName} {displayPaper}{" "}
-                  question paper and mark scheme. Past papers are the most effective revision
-                  resource for students preparing for their {level} {subj.name} examinations.
-                  Download the PDF and practise under timed exam conditions, then check your
-                  answers using the official mark scheme.
+                  {paperLabel} of the {boardLong} {level} {subj.name}{examCode ? ` (${examCode})` : ""}{" "}
+                  {seasonName} {yearLabel} exam. {availabilityText(Boolean(validPdf), Boolean(validMs))}
+                  {siblingLabels.length > 0 ? ` Also sat in this session: ${joinList(siblingLabels)}.` : ""}
                 </p>
+                <p className="text-white/50 text-sm leading-relaxed mb-2">{sittings}</p>
                 <p className="text-white/50 text-sm leading-relaxed">
                   {seoData.shortDescription}
                 </p>
-              </div>
-
-              <div>
-                <h2 className="text-base font-bold mb-3 text-white/80">How to Use This Past Paper</h2>
-                <ol className="space-y-1.5 text-sm text-white/55 list-decimal list-inside leading-relaxed">
-                  <li>Download the Question Paper and attempt it under timed, exam conditions.</li>
-                  <li>Mark your answers using the official Mark Scheme — note where marks were lost.</li>
-                  <li>Identify weak topics and revisit those sections before trying another paper.</li>
-                  <li>Use GradeMax topic-wise questions to drill specific areas until confident.</li>
-                </ol>
               </div>
 
               {/* Other papers in same session */}

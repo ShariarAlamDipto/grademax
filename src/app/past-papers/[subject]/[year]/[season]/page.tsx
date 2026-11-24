@@ -4,6 +4,8 @@ import { getSubjectBySlug, subjectColorClasses, seasonDisplay, boardOf, boardDis
 import { seoSubjects, isSingleUnitEdexcelCode } from "@/lib/seo-subjects"
 import { toPaperSlug, formatPaperLabel, formatCambridgePaperLabel, cambridgePaperCode } from "@/lib/paper-slugs"
 import { getPapersIndex, sessionKey } from "@/lib/papersIndex"
+import { redirectToNearestPastPaper } from "@/lib/pastPaperRedirect"
+import { sessionSummaryText, sittingsText } from "@/lib/pastPaperFacts"
 import PaperRow from "@/components/past-papers/PaperRow"
 
 export const revalidate = false
@@ -243,9 +245,11 @@ export default async function SessionPapersPage({
   const { subject: slug, year, season } = await params
   const subj = getSubjectBySlug(slug)
   if (!subj) notFound()
+  // Removed sessions (and bad years) go to their nearest live page instead of a 404.
+  const fallBack = () => redirectToNearestPastPaper(`/past-papers/${slug}/${year}/${season}`, slug, year, season)
 
   const parsedYear = parseYearParam(year)
-  if (parsedYear === null) notFound()
+  if (parsedYear === null) return fallBack()
   const yearLabel = String(parsedYear)
 
   const seoData = seoSubjects.find((s) => s.slug === slug)
@@ -257,20 +261,35 @@ export default async function SessionPapersPage({
   const isCambridge = boardOf(subj.level) === "cambridge"
   const colorClass = subjectColorClasses[subj.colorKey]
   const normalizedSeason = normalizeSeason(season)
-  if (!VALID_SEASONS.has(normalizedSeason)) notFound()
+  if (!VALID_SEASONS.has(normalizedSeason)) return fallBack()
   const seasonName = seasonDisplay(normalizedSeason)
 
   // Look up the session's papers from the memoized build-time index — avoids
   // per-page Supabase queries and the ISR writes from cold cache fills.
-  const { bySession } = await getPapersIndex()
+  const { bySession, yearsBySubject } = await getPapersIndex()
   const indexed = bySession.get(sessionKey(slug, yearLabel, normalizedSeason))
-  if (!indexed || indexed.length === 0) notFound()
+  if (!indexed || indexed.length === 0) return fallBack()
   const papers: PaperRow[] = indexed.map((p) => ({
     id: p.id,
     paper_number: p.paperNumber,
     pdf_url: p.pdfUrl,
     markscheme_pdf_url: p.markschemePdfUrl,
   }))
+  const labelOf = (paperNumber: string) =>
+    isCambridge ? formatCambridgePaperLabel(paperNumber) : formatPaperLabel(paperNumber)
+
+  // Facts about this session only, so the text differs on every session page.
+  const hasPapers = (y: string | number, s: string) => (bySession.get(sessionKey(slug, y, s))?.length ?? 0) > 0
+  const sameYearSessions = Array.from(VALID_SEASONS).filter((s) => s !== normalizedSeason && hasPapers(yearLabel, s))
+  const seasonYears = Array.from(yearsBySubject.get(slug) ?? [])
+    .filter((y) => hasPapers(y, normalizedSeason))
+    .sort((a, b) => a - b)
+  const summary = sessionSummaryText(
+    papers.map((p) => ({ label: labelOf(p.paper_number), hasMs: Boolean(p.markscheme_pdf_url) })),
+    seasonName,
+    yearLabel,
+  )
+  const sittings = sittingsText(`${subj.name} papers`, seasonName, seasonYears, parsedYear)
 
   const jsonLd = buildJsonLd(slug, subj.name, level, board, catalogPath, yearLabel, normalizedSeason, seasonName, papers, examCode)
 
@@ -304,7 +323,7 @@ export default async function SessionPapersPage({
           <div>
             {papers.map((paper) => {
               const paperSlug = toPaperSlug(paper.paper_number)
-              const paperLabel = isCambridge ? formatCambridgePaperLabel(paper.paper_number) : formatPaperLabel(paper.paper_number)
+              const paperLabel = labelOf(paper.paper_number)
               const paperCode = isCambridge ? cambridgePaperCode(subj.examCode, paper.paper_number) : ""
               return (
                 <PaperRow
@@ -322,19 +341,65 @@ export default async function SessionPapersPage({
             })}
           </div>
 
-          {seoData && (
-            <div className="mt-12 space-y-8">
-              <div className="pt-6 border-t border-white/10">
-                <h2 className="text-lg font-bold mb-3">About Edexcel {level} {subj.name} {yearLabel} {seasonName} Past Papers</h2>
-                <p className="text-white/60 text-sm leading-relaxed mb-2">
-                  This page provides free access to the official Pearson Edexcel {level} {subj.name}{examCode ? ` (${examCode})` : ""} {yearLabel} {seasonName} past papers with mark schemes.
-                  These past papers are the most effective revision resource for students preparing for their {level} {subj.name} examinations.
-                </p>
-                <p className="text-white/50 text-sm leading-relaxed">
+          <div className="mt-12 pt-6 border-t border-white/10 space-y-8">
+            <div>
+              <h2 className="text-lg font-bold mb-3">
+                About the {subj.name}{examCode ? ` (${examCode})` : ""} {seasonName} {yearLabel} papers
+              </h2>
+              <p className="text-white/60 text-sm leading-relaxed mb-2">{summary}</p>
+              <p className="text-white/50 text-sm leading-relaxed">{sittings}</p>
+              {seoData && (
+                <p className="text-white/50 text-sm leading-relaxed mt-2">
                   {seoData.shortDescription} The {yearLabel} {seasonName} papers cover all {seoData.topics.length} topic areas of the specification.
                 </p>
-              </div>
+              )}
+            </div>
 
+            {sameYearSessions.length > 0 && (
+              <div>
+                <h2 className="text-base font-bold mb-3 text-white/80">Other {yearLabel} {subj.name} sessions</h2>
+                <div className="flex flex-wrap gap-2">
+                  {sameYearSessions.map((s) => (
+                    <Link
+                      key={s}
+                      href={`/past-papers/${slug}/${yearLabel}/${s}`}
+                      className="text-xs px-3 py-1.5 rounded-full border border-white/15 text-white/50 hover:text-white hover:border-white/30 transition-colors"
+                    >
+                      {subj.name} {yearLabel} {seasonDisplay(s)}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Other years — filtered against the index so we only link to
+                sessions that actually exist (avoids soft-404s for Googlebot). */}
+            <div>
+              <h2 className="text-base font-bold mb-3 text-white/80">{subj.name} {seasonName} papers in other years</h2>
+              <div className="flex flex-wrap gap-2">
+                {seasonYears
+                  .filter((y) => y !== parsedYear)
+                  .map((y) => (
+                    <Link
+                      key={y}
+                      href={`/past-papers/${slug}/${y}/${normalizedSeason}`}
+                      className="text-xs px-3 py-1.5 rounded-full border border-white/15 text-white/50 hover:text-white hover:border-white/30 transition-colors"
+                    >
+                      {subj.name} {y} {seasonName}
+                    </Link>
+                  ))}
+                <Link
+                  href={`/past-papers/${slug}`}
+                  className="text-xs px-3 py-1.5 rounded-full border border-white/15 text-white/50 hover:text-white hover:border-white/30 transition-colors"
+                >
+                  All {subj.name} Papers →
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {seoData && (
+            <div className="mt-12 space-y-8">
               <div>
                 <h2 className="text-base font-bold mb-3 text-white/80">Topics in Edexcel {level} {subj.name}</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -347,42 +412,6 @@ export default async function SessionPapersPage({
                 </div>
               </div>
 
-              <div>
-                <h2 className="text-base font-bold mb-3 text-white/80">How to Revise with Past Papers</h2>
-                <ol className="space-y-1.5 text-sm text-white/55 list-decimal list-inside leading-relaxed">
-                  <li>Download the Question Paper and attempt it under timed, exam conditions.</li>
-                  <li>Mark your answers using the official Mark Scheme — note where marks were lost.</li>
-                  <li>Identify weak topics and revisit those sections before trying another paper.</li>
-                  <li>Use GradeMax topic-wise questions to drill specific areas until confident.</li>
-                </ol>
-              </div>
-
-              {/* Other years — filtered against the index so we only link to
-                  sessions that actually exist (avoids soft-404s for Googlebot). */}
-              <div>
-                <h2 className="text-base font-bold mb-3 text-white/80">Other {subj.name} Past Papers</h2>
-                <div className="flex flex-wrap gap-2">
-                  {seoData.yearsAvailable
-                    .filter((y) => y !== parsedYear)
-                    .filter((y) => bySession.has(sessionKey(slug, y, normalizedSeason)))
-                    .slice(-6)
-                    .map((y) => (
-                      <Link
-                        key={y}
-                        href={`/past-papers/${slug}/${y}/${normalizedSeason}`}
-                        className="text-xs px-3 py-1.5 rounded-full border border-white/15 text-white/50 hover:text-white hover:border-white/30 transition-colors"
-                      >
-                        {subj.name} {y} {seasonName}
-                      </Link>
-                    ))}
-                  <Link
-                    href={`/past-papers/${slug}`}
-                    className="text-xs px-3 py-1.5 rounded-full border border-white/15 text-white/50 hover:text-white hover:border-white/30 transition-colors"
-                  >
-                    All {subj.name} Papers →
-                  </Link>
-                </div>
-              </div>
             </div>
           )}
 
