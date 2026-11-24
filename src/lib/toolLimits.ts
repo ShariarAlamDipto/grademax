@@ -1,7 +1,7 @@
 // Most questions a normal student may put in one worksheet or test. Admins,
 // teachers and students with an active Pro Student Pack have no limit. The API
 // routes enforce it (see questionLimit.ts); the UI only mirrors it.
-export const MAX_QUESTIONS_PER_PAPER = 30
+export const MAX_QUESTIONS_PER_PAPER = 15
 
 // How long one Pro Student Pack runs from the moment an admin grants it.
 export const PRO_PACK_DAYS = 30

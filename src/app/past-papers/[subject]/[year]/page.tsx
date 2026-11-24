@@ -5,6 +5,8 @@ import { getSubjectBySlug, seasonDisplay, subjectColorClasses, boardOf, boardDis
 import { seoSubjects, isSingleUnitEdexcelCode } from "@/lib/seo-subjects"
 import { toPaperSlug, formatPaperLabel, formatCambridgePaperLabel, cambridgePaperCode, comparePaperNumbers } from "@/lib/paper-slugs"
 import { getPapersIndex } from "@/lib/papersIndex"
+import { redirectToNearestPastPaper } from "@/lib/pastPaperRedirect"
+import { yearSummaryText } from "@/lib/pastPaperFacts"
 import PaperRow from "@/components/past-papers/PaperRow"
 
 export const revalidate = false
@@ -197,9 +199,11 @@ export default async function SubjectYearPapersPage({
   const { subject: slug, year } = await params
   const subj = getSubjectBySlug(slug)
   if (!subj) notFound()
+  // Years with no papers (and bad years) go to the subject page instead of a 404.
+  const fallBack = () => redirectToNearestPastPaper(`/past-papers/${slug}/${year}`, slug, year)
 
   const parsedYear = parseYearParam(year)
-  if (parsedYear === null) notFound()
+  if (parsedYear === null) return fallBack()
   const yearLabel = String(parsedYear)
 
   const level = levelShort(subj.level)
@@ -234,7 +238,7 @@ export default async function SubjectYearPapersPage({
     .filter((paper) => VALID_SEASONS.has(paper.season))
     .filter((paper) => Boolean(paper.pdf_url) || Boolean(paper.markscheme_pdf_url))
 
-  if (papers.length === 0) notFound()
+  if (papers.length === 0) return fallBack()
 
   const sessionsBySeason = new Map<string, PaperRow[]>()
   for (const paper of papers) {
@@ -290,6 +294,19 @@ export default async function SubjectYearPapersPage({
               Browse all available {yearLabel} sessions for {board} {level} {subj.name}, with free question papers and mark schemes.
             </p>
           </div>
+
+          {/* Built from this year's own sessions, so it differs on every year page. */}
+          <p className="text-white/60 text-sm leading-relaxed mb-6">
+            {yearSummaryText(
+              sessions.map((s) => ({
+                name: s.displaySeason,
+                paperCount: s.papers.length,
+                msCount: s.papers.filter((p) => p.markscheme_pdf_url).length,
+              })),
+              yearLabel,
+              subj.name,
+            )}
+          </p>
 
           <div className="space-y-6">
             {sessions.map((session) => (
