@@ -9,7 +9,8 @@
  *
  * Maths B / new subjects: topics table stores numeric codes ("1"–"10"); no mapping needed.
  *
- * Chemistry/Bio: topics table stores "1.1", "1.2" etc.; passed through unchanged to match pages.topics.
+ * Biology etc.: topics table stores "1.1", "1.2"; passed through unchanged to match pages.topics.
+ * Chemistry (4CH1): Pearson sub-topic codes "1(a)" .. "4(h)"; also passed through unchanged.
  */
 const CODE_TO_ID: Record<string, string> = {
   // Further Pure Maths (4PM1 / 9FM0)
@@ -20,13 +21,16 @@ const CODE_TO_ID: Record<string, string> = {
   SLG: '5', MAG: '6', RAD: '7', ASTRO: '8',
 }
 
+const SPEC_SUBTOPIC = /^\d+\([a-z]\)$/
+
 export function normalizeTopicCodes(codes: string[]): string[] {
   const normalized = new Set<string>()
   for (const code of codes) {
     if (CODE_TO_ID[code]) {
       normalized.add(CODE_TO_ID[code])
-    } else if (code.includes('.')) {
-      // Chemistry/Bio granular codes ("1.1", "2.4", etc.) — stored as-is in pages.topics
+    } else if (code.includes('.') || SPEC_SUBTOPIC.test(code)) {
+      // Granular codes stored as-is in pages.topics: "1.1", "2.4" (Biology etc.) and
+      // Pearson sub-topic codes "1(a)" .. "4(h)" (Chemistry 4CH1)
       normalized.add(code)
     } else {
       // Plain numerics ("1", "2") pass through unchanged

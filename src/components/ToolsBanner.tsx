@@ -42,7 +42,7 @@ const COPY: Record<ToolsBannerBoard, { lead: string; scope: string }> = {
   },
   cambridge: {
     lead: "Past papers show you what you got wrong. Pick the chapters you find hard and the Worksheet Generator builds a practice sheet from real questions, with its mark scheme.",
-    scope: "Cambridge IGCSE Physics (0625) is in the tools now, along with every Edexcel subject.",
+    scope: "Cambridge IGCSE Physics, Chemistry, Biology, Accounting, Business Studies and Economics are in the tools now, along with every Edexcel subject.",
   },
 }
 

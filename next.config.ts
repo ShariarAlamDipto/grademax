@@ -137,6 +137,31 @@ const nextConfig: NextConfig = {
         destination: "https://www.grademax.org/:path",
         permanent: true,
       },
+      // IGCSE Chemistry topic pages moved to the Pearson 4CH1 sub-topics (18 Nov 2026);
+      // each old 4CH0-style slug goes to the sub-topic that now holds its content.
+      ...Object.entries({
+        "atoms-elements-compounds": "elements-compounds-mixtures",
+        "relative-formula-masses-moles": "chemical-formulae-equations-calculations",
+        "chemical-formulae-equations": "chemical-formulae-equations-calculations",
+        "ionic-compounds": "ionic-bonding",
+        "covalent-substances": "covalent-bonding",
+        "metallic-crystals": "metallic-bonding",
+        "oxygen-and-oxides": "gases-in-the-atmosphere",
+        "sulfur-and-sulfur-dioxide": "crude-oil",
+        "nitrogen-and-ammonia": "reversible-reactions-equilibria",
+        "metals-and-alloys": "extraction-and-uses-of-metals",
+        "extraction-of-metals": "extraction-and-uses-of-metals",
+        "making-salts": "acids-bases-salt-preparations",
+        "tests-ions-gases": "chemical-tests",
+        "ethanol": "alcohols",
+        "carboxylic-acids-esters": "carboxylic-acids",
+        "polymerisation": "synthetic-polymers",
+      }).map(([from, to]) => ({
+        source: `/subjects/igcse/chemistry/${from}`,
+        destination: `/subjects/igcse/chemistry/${to}`,
+        permanent: true,
+      })),
+      { source: "/subjects/igcse/chemistry/:old(water|industrial-chemistry)", destination: "/subjects/igcse/chemistry", permanent: true },
       // Legacy subject-level paper URLs (/past-papers/physics/paper-1) still earn
       // impressions but now 404 because "paper-1" is not a year.
       { source: "/past-papers/:subject/:paper(paper-\\d+)", destination: "/past-papers/:subject", permanent: true },

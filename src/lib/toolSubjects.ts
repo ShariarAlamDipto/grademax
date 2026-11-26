@@ -26,6 +26,11 @@ export const TOOL_SUBJECT_SLOTS = [
   ['WAC'],            // IAL Accounting (WAC11 Unit 1, WAC12 Unit 2)
   ['WBS'],            // IAL Business (WBS11-14, one question per section)
   ['0625'],           // Cambridge IGCSE Physics: Paper 42 + 62 (variant 2) questions only
+  ['0620'],           // Cambridge IGCSE Chemistry: Paper 42 + 62 (variant 2) questions only
+  ['0610'],           // Cambridge IGCSE Biology: Paper 42 + 62 (variant 2) questions only
+  ['0452'],           // Cambridge IGCSE Accounting: Paper 22 (variant 2) written questions only
+  ['0450'],           // Cambridge IGCSE Business Studies: Paper 22 (variant 2) case-study questions only
+  ['0455'],           // Cambridge IGCSE Economics: Paper 22 (variant 2) structured questions only
 ] as const
 
 const TOOL_SUBJECT_CODES: ReadonlySet<string> = new Set(TOOL_SUBJECT_SLOTS.flat())
