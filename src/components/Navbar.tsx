@@ -6,7 +6,7 @@ import ThemeToggle from "./ThemeToggle"
 import CartLink from "./store/CartLink"
 import { SOCIAL_PROFILES, SocialIcon } from "@/lib/social"
 
-const discordProfile = SOCIAL_PROFILES.find(profile => profile.id === "discord")!
+const instagramProfile = SOCIAL_PROFILES.find(profile => profile.id === "instagram")!
 
 /** Height of the xs links row, border included; see --gm-nav-h in globals.css. */
 const MOBILE_ROW_HEIGHT = 49
@@ -135,15 +135,15 @@ export default function Navbar() {
           <CartLink />
           <ThemeToggle />
           <a
-            href={discordProfile.url}
+            href={instagramProfile.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Join Discord (opens in a new tab)"
-            title="Join Discord"
+            aria-label="Follow GradeMax on Instagram (opens in a new tab)"
+            title="Follow us on Instagram"
             className="gm-link inline-flex shrink-0 items-center gap-1.5 rounded-full p-2 text-xs whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gm-blue)]"
           >
-            <SocialIcon id="discord" size={16} />
-            <span className="hidden xl:inline">Join Discord</span>
+            <SocialIcon id="instagram" size={16} />
+            <span className="hidden xl:inline">Follow on Instagram</span>
           </a>
           <NavAuthSection />
           <button

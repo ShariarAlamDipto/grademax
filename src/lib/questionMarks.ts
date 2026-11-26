@@ -29,6 +29,14 @@ import printedWST01 from './printedMarks/WST01.json'
 // Cambridge 0625 P42/P62: each question's proven "[Total: X]"
 // (scripts/onboard_cambridge_physics.py marks).
 import printed0625 from './printedMarks/0625.json'
+// Cambridge 0610 / 0620 P42/P62, same source (scripts/onboard_cambridge_<subject>.py marks).
+import printed0610 from './printedMarks/0610.json'
+import printed0620 from './printedMarks/0620.json'
+// Cambridge 0452 Paper 22 (scripts/onboard_cambridge_accounting.py marks).
+import printed0452 from './printedMarks/0452.json'
+// Cambridge 0450 / 0455 Paper 22, same source.
+import printed0450 from './printedMarks/0450.json'
+import printed0455 from './printedMarks/0455.json'
 
 export { totalQuestionMarks, allQuestionMarksKnown } from './questionMarksTotal'
 
@@ -36,7 +44,7 @@ const knownMarks: Readonly<Record<string, number>> = {
   ...printed4AC1, ...printed4BI1, ...printed4BS1, ...printed4CH1, ...printed4CP1,
   ...printed4EC1, ...printed4HB1, ...printed4MA1, ...printed4MB1, ...printed4PH1,
   ...printed4PM1, ...printedWMA11, ...printedWMA12, ...printedWMA13, ...printedWMA14,
-  ...printedWME01, ...printedWST01, ...printed0625,
+  ...printedWME01, ...printedWST01, ...printed0625, ...printed0610, ...printed0620, ...printed0452, ...printed0450, ...printed0455,
   // Hand-made tables; they agree with the printed totals and win on a clash.
   ...commerceMarks, ...computerScienceMarks, ...ialAccountingMarks, ...ialBusinessMarks, ...ictMarks,
 }
