@@ -80,7 +80,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!items || items.length === 0) {
+    // A non-array `items` has no usable length and would skip the limit check.
+    if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { error: 'At least one question is required' },
         { status: 400 }

@@ -4,7 +4,7 @@ import { requireAuth } from '@/lib/apiAuth';
 import { normalizeTopicCodes } from '@/lib/topicCodes';
 import { trackUsage } from '@/lib/trackUsage';
 import { trackServerEvent } from '@/lib/siteEvents';
-import { MAX_QUESTIONS_PER_PAPER } from '@/lib/toolLimits';
+import { MAX_QUESTIONS_PER_PAPER, MAX_UNLIMITED_QUESTIONS } from '@/lib/toolLimits';
 import { getUserQuestionLimit } from '@/lib/questionLimit';
 import { toAbsolutePdfUrl } from '@/lib/pdfUtils';
 import { getQuestionMarks, totalQuestionMarks } from '@/lib/questionMarks';
@@ -122,7 +122,12 @@ export async function POST(request: Request) {
 
     // Normal students are capped; admins, teachers and Pro students are not.
     const { limit: maxQuestions } = await getUserQuestionLimit(auth.user);
-    const requested = Math.max(1, Number(rawLimit) || MAX_QUESTIONS_PER_PAPER);
+    // Unlimited users still get MAX_UNLIMITED_QUESTIONS, so a crafted request
+    // cannot select (and save to worksheet_items) thousands of rows.
+    const requested = Math.min(
+      MAX_UNLIMITED_QUESTIONS,
+      Math.max(1, Math.floor(Number(rawLimit)) || MAX_QUESTIONS_PER_PAPER),
+    );
     const limit = maxQuestions === null ? requested : Math.min(maxQuestions, requested);
     if (maxQuestions !== null && requested > maxQuestions) {
       await trackServerEvent('limit_reached', '/generate', 'worksheet', { requested, max: maxQuestions });

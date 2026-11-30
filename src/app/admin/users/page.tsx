@@ -1,6 +1,6 @@
 "use client"
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { isProActive, PRO_PACK_DAYS } from "@/lib/toolLimits"
+import { isProActive, PRO_PACK_DAY_OPTIONS, type ProPackDays } from "@/lib/toolLimits"
 
 interface UserEntry {
   id: string; email: string | null; full_name: string | null; role: string; created_at: string
@@ -69,13 +69,13 @@ export default function UsersAdminPage() {
     setChangingRole(null)
   }
 
-  const handlePro = async (u: UserEntry, action: "grant" | "revoke") => {
+  const handlePro = async (u: UserEntry, action: "grant" | "revoke", days?: ProPackDays) => {
     const who = u.email || u.full_name || "this user"
     const extendNote = isProActive(u.pro_until)
-      ? `\n\nTheir current pack is still active, so this adds another ${PRO_PACK_DAYS} days to it.`
+      ? `\n\nTheir current pack is still active, so this adds another ${days} days to it.`
       : ""
     const question = action === "grant"
-      ? `Grant ${who} a Pro Student Pack for ${PRO_PACK_DAYS} days?\n\nPro students have no question limit in the worksheet generator and test builder.${extendNote}`
+      ? `Grant ${who} a ${days}-day Pro Student Pack?\n\nPro students have no question limit in the worksheet generator and test builder. They will see a celebration the next time they open GradeMax.${extendNote}`
       : `Revoke ${who}'s Pro Student Pack now?`
     if (!confirm(question)) return
     setChangingPro(u.id)
@@ -83,7 +83,7 @@ export default function UsersAdminPage() {
     const res = await fetch("/api/admin/users/pro", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: u.id, action }),
+      body: JSON.stringify({ userId: u.id, action, days }),
     })
     const data = await res.json().catch(() => ({}))
     if (res.ok) {
@@ -268,13 +268,17 @@ export default function UsersAdminPage() {
                   ) : isProActive(u.pro_until) ? (
                     <>
                       <span style={{ fontSize: "0.7rem", fontWeight: 600, color: PRO_COLOR }}>Pro · {shortDate(u.pro_until as string)}</span>
-                      <button onClick={() => handlePro(u, "grant")} disabled={changingPro === u.id} title={`Add ${PRO_PACK_DAYS} days`} style={{ padding: "0.1rem 0.35rem", background: `${PRO_COLOR}15`, border: `1px solid ${PRO_COLOR}40`, borderRadius: "0.375rem", color: PRO_COLOR, fontSize: "0.65rem", cursor: "pointer" }}>+{PRO_PACK_DAYS}d</button>
+                      {PRO_PACK_DAY_OPTIONS.map(d => (
+                        <button key={d} onClick={() => handlePro(u, "grant", d)} disabled={changingPro === u.id} title={`Add ${d} days`} style={{ padding: "0.1rem 0.35rem", background: `${PRO_COLOR}15`, border: `1px solid ${PRO_COLOR}40`, borderRadius: "0.375rem", color: PRO_COLOR, fontSize: "0.65rem", cursor: "pointer" }}>+{d}d</button>
+                      ))}
                       <button onClick={() => handlePro(u, "revoke")} disabled={changingPro === u.id} style={{ padding: "0.1rem 0.35rem", background: "transparent", border: "1px solid var(--gm-border)", borderRadius: "0.375rem", color: "var(--gm-text-3)", fontSize: "0.65rem", cursor: "pointer" }}>Revoke</button>
                     </>
                   ) : (
-                    <button onClick={() => handlePro(u, "grant")} disabled={changingPro === u.id} title={u.pro_until ? `Last pack ended ${shortDate(u.pro_until)}` : undefined} style={{ padding: "0.2rem 0.5rem", background: `${PRO_COLOR}10`, border: `1px solid ${PRO_COLOR}35`, borderRadius: "0.375rem", color: PRO_COLOR, fontSize: "0.7rem", cursor: "pointer", whiteSpace: "nowrap" }}>
-                      {changingPro === u.id ? "…" : `Grant Pro (${PRO_PACK_DAYS}d)`}
-                    </button>
+                    PRO_PACK_DAY_OPTIONS.map(d => (
+                      <button key={d} onClick={() => handlePro(u, "grant", d)} disabled={changingPro === u.id} title={u.pro_until ? `Last pack ended ${shortDate(u.pro_until)}` : `Grant a ${d}-day Pro pack`} style={{ padding: "0.2rem 0.5rem", background: `${PRO_COLOR}10`, border: `1px solid ${PRO_COLOR}35`, borderRadius: "0.375rem", color: PRO_COLOR, fontSize: "0.7rem", cursor: "pointer", whiteSpace: "nowrap" }}>
+                        {changingPro === u.id ? "…" : `Pro ${d}d`}
+                      </button>
+                    ))
                   )}
                 </div>
                 <button

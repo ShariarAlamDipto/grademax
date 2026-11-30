@@ -4,6 +4,7 @@ import './design-refresh.css'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import VisitTracker from '@/components/VisitTracker'
+import ProCelebration from '@/components/ProCelebration'
 import { Playfair_Display } from 'next/font/google'
 import type { Metadata } from 'next'
 import { AuthProvider } from '@/context/AuthContext'
@@ -218,6 +219,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               {children}
             </div>
             <Footer />
+            <ProCelebration />
           </AuthProvider>
         </ThemeProvider>
         <VisitTracker />
