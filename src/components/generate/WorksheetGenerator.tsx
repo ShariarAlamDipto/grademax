@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useQuestionLimit } from '@/lib/useQuestionLimit';
+import { MAX_UNLIMITED_QUESTIONS } from '@/lib/toolLimits';
 import { parseQuestionCount } from '@/lib/questionCountInput';
 import { buildPdfInBrowser } from '@/lib/clientPdfBuild';
 import MultiPagePdfPreview from '@/components/MultiPagePdfPreview';
@@ -126,7 +127,7 @@ export default function WorksheetGenerator({ initialSubjects, initialTopics }: W
   const [limitDraft, setLimitDraft] = useState<string>(String(DEFAULT_QUESTION_COUNT));
   const { limit: questionLimit } = useQuestionLimit();
   // Admins, teachers and Pro students have no limit; the input still needs a ceiling.
-  const inputMax = questionLimit ?? 500;
+  const inputMax = questionLimit ?? MAX_UNLIMITED_QUESTIONS;
   const limit = parseQuestionCount(limitDraft, inputMax, DEFAULT_QUESTION_COUNT);
   const [shuffle, setShuffle] = useState<boolean>(false);
   
