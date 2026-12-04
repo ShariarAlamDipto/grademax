@@ -4,9 +4,10 @@ import { useEffect, useState } from "react"
 import NavAuthSection from "./NavAuthSection"
 import ThemeToggle from "./ThemeToggle"
 import CartLink from "./store/CartLink"
+import PastPapersDropdown from "./PastPapersDropdown"
 import { SOCIAL_PROFILES, SocialIcon } from "@/lib/social"
 
-const instagramProfile = SOCIAL_PROFILES.find(profile => profile.id === "instagram")!
+const discordProfile = SOCIAL_PROFILES.find(profile => profile.id === "discord")!
 
 /** Height of the xs links row, border included; see --gm-nav-h in globals.css. */
 const MOBILE_ROW_HEIGHT = 49
@@ -37,12 +38,17 @@ export default function Navbar() {
     }
   }, [])
 
-  const coreLinks = [
+  const pastPaperLinks = [
     { href: "/past-papers",           label: "Edexcel" },
     { href: "/past-papers/cambridge", label: "Cambridge" },
-    { href: "/generate",              label: "Worksheets" },
-    { href: "/test-builder",          label: "Test Builder" },
-    { href: "/store",                 label: "Books" },
+  ]
+
+  // Links after the Past Papers dropdown (which is always first).
+  const coreLinks = [
+    { href: "/generate",      label: "Worksheets" },
+    { href: "/test-builder",  label: "Test Builder" },
+    { href: "/flashcards",    label: "Flashcards" },
+    { href: "/store",         label: "Books" },
   ]
 
   const extraLinks = [
@@ -101,6 +107,7 @@ export default function Navbar() {
         <div>
           {/* Desktop (lg+): all links */}
           <ul className="hidden lg:flex" style={pillBase}>
+            <li><PastPapersDropdown links={pastPaperLinks} padding="0.5rem 0.85rem" fontSize="0.875rem" /></li>
             {allLinks.map(({ href, label }) => (
               <li key={href}>
                 <Link
@@ -116,6 +123,7 @@ export default function Navbar() {
 
           {/* Tablet (sm–lg): core links only */}
           <ul className="hidden sm:flex lg:hidden" style={pillBase}>
+            <li><PastPapersDropdown links={pastPaperLinks} padding="0.45rem 0.9rem" fontSize="0.83rem" /></li>
             {coreLinks.map(({ href, label }) => (
               <li key={href}>
                 <Link
@@ -135,15 +143,15 @@ export default function Navbar() {
           <CartLink />
           <ThemeToggle />
           <a
-            href={instagramProfile.url}
+            href={discordProfile.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Follow GradeMax on Instagram (opens in a new tab)"
-            title="Follow us on Instagram"
+            aria-label="Join Discord (opens in a new tab)"
+            title="Join Discord"
             className="gm-link inline-flex shrink-0 items-center gap-1.5 rounded-full p-2 text-xs whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gm-blue)]"
           >
-            <SocialIcon id="instagram" size={16} />
-            <span className="hidden xl:inline">Follow on Instagram</span>
+            <SocialIcon id="discord" size={16} />
+            <span className="hidden xl:inline">Join Discord</span>
           </a>
           <NavAuthSection />
           <button
@@ -194,6 +202,27 @@ export default function Navbar() {
           scrollbarWidth: "none",
         }}
       >
+        <button
+          type="button"
+          className="gradient-hover-sea"
+          onClick={() => setMenuOpen(true)}
+          aria-haspopup="true"
+          style={{
+            padding: "0.35rem 0.4rem",
+            borderRadius: "99px",
+            fontSize: "0.7rem",
+            fontWeight: 500,
+            whiteSpace: "nowrap",
+            background: "var(--gm-card-bg)",
+            border: "1px solid var(--gm-border-2)",
+            color: "inherit",
+            cursor: "pointer",
+            flex: "1 0 auto",
+            textAlign: "center",
+          }}
+        >
+          Past Papers ▾
+        </button>
         {coreLinks.map(({ href, label }) => (
           <Link
             key={href}
@@ -234,6 +263,23 @@ export default function Navbar() {
           }}
         >
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+            <li
+              style={{ padding: "0.6rem 0.75rem 0.2rem", fontSize: "0.75rem", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--gm-text-3, var(--gm-text-2))" }}
+            >
+              Past Papers
+            </li>
+            {pastPaperLinks.map(({ href, label }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  onClick={() => setMenuOpen(false)}
+                  className="gm-link"
+                  style={{ display: "block", padding: "0.6rem 0.75rem 0.6rem 1.5rem", borderRadius: "0.5rem", fontSize: "0.9rem", fontWeight: 500, color: "var(--gm-text-2)", textDecoration: "none" }}
+                >
+                  {label}
+                </Link>
+              </li>
+            ))}
             {allLinks.map(({ href, label }) => (
               <li key={href}>
                 <Link
