@@ -249,3 +249,28 @@ The DB subject is the existing `0625` row (`94fab3eb-…`); other 0625 component
   and `[k]` marks. Needs hand-set `qp_regions` in `manual_review.json` or a decoded copy.
 - UI: `['0625']` slot in `TOOL_SUBJECT_SLOTS`, `'0625'` in `CHAPTER_FILTER_CODES`,
   `printedMarks/0625.json` imported in `questionMarks.ts`.
+
+---
+
+## 10. Flashcards (/flashcards), IGCSE Physics 4PH1 (built 4 Dec 2026, NOT deployed)
+
+Plan and decisions: `docs/flashcards-plan-2026-12-04.md`. 676 cards (Tier 1 basics, Tier 2 explain/apply,
+Tier 3 extended, 14 circuit-symbol cards) + 378 "With the paper" cards (question parts that need the paper's diagram
+or data; the back is Pearson's mark scheme word for word). Every card back cites the mark-scheme items it comes from.
+
+- **Build pipeline** (run from the repo root): `scripts/flashcards_igcse_physics.py` with helpers
+  `scripts/lib/flashcards_*.py`: `spec → corpus → dump-map → (reading) → merge-map → cluster → (card writing) →
+  merge-cards → audit / audit-all → preview → publish`. Staging and rubrics: `data/analysis/live_rebuild/4PH1/flashcards/`
+  (`mapping_rubric.md`, `card_rubric.md`). Reads are pinned to the QP and MS SHA-256; restaging 4PH1 makes them stale.
+  Tests: `.venv/Scripts/python -X utf8 -m unittest tests/test_flashcards.py`.
+- **Site data**: `publish` writes `src/data/flashcards/4PH1.json` (read-only query of live `pages`/`papers` for R2 URLs).
+  It refuses to run while any topic audit has failures. Card content is a static file, not DB rows (DB size).
+- **Route**: `src/app/flashcards/page.tsx` (`await connection()`; signed-out visitors get Tier 1 only, the rest needs an
+  account; the server sends one topic per request). UI in `src/components/flashcards/`, logic in `src/lib/flashcards/`
+  (`scheduler.ts` uses ts-fsrs; `testBasket.ts` writes the Test Builder basket key from `basketStorage.ts`).
+  Tests: `node --test --import tsx tests/flashcards.test.ts`.
+- **Progress**: localStorage always; mirrored to the account by `progressSync.ts` once
+  `supabase/migrations/48_flashcard_progress.sql` is applied (NOT applied yet; until then the page says progress is
+  saved on this device).
+- The question/mark-scheme viewer is `MultiPagePdfPreview` (pdf.js). Under `next dev --webpack` pdf.js fails to load
+  ("Failed to load pdfjs-dist library"); production builds use Turbopack, like the other tools that use it.
