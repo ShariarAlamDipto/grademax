@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { publicPageMetadata } from "@/lib/metadata"
 import SuggestionForm from "./SuggestionForm"
+import Link from "next/link"
 
 export const metadata: Metadata = publicPageMetadata({
   path: '/improvements',
@@ -69,6 +70,24 @@ export default function ImprovementsPage() {
           boxShadow: "0 10px 40px rgba(0,0,0,0.18)",
         }}>
           <SuggestionForm />
+        </section>
+
+        {/* Campus Ambassador application (any student can apply) */}
+        <section id="ambassador" style={{
+          background: "var(--gm-card-bg)",
+          border: "1px solid var(--gm-border-2)",
+          borderRadius: "1.1rem",
+          padding: "1.75rem",
+          marginBottom: "1.25rem",
+        }}>
+          <h2 style={{ fontSize: "1.2rem", fontWeight: 800, marginBottom: "0.6rem" }}>Become a GradeMax Campus Ambassador</h2>
+          <p style={{ fontSize: "0.9rem", color: "var(--gm-text-3)", marginBottom: "0.9rem" }}>
+            Earn 3 Pro days for every friend who joins, astronomy badges, early access to new tools, a certificate and a place in our
+            Discord ambassador community. Any student can apply.
+          </p>
+          <Link href="/ambassador" style={{ display: "inline-block", padding: "0.65rem 1.4rem", fontWeight: 700, color: "#111", background: "var(--gm-amber)", borderRadius: "0.6rem", textDecoration: "none" }}>
+            Apply to be a GradeMax Campus Ambassador
+          </Link>
         </section>
 
         {/* Contact divider */}

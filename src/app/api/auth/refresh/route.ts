@@ -1,5 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin"
+import { grantWelcomePro } from "@/lib/welcomePro"
+import { runReferralAttribution } from "@/lib/referrals/attach"
 
 // Refresh the auth session and ensure cookies are properly propagated
 // Uses NextRequest/NextResponse pattern to ensure cookies survive
@@ -25,6 +28,21 @@ async function refreshSession(request: NextRequest) {
   )
 
   const { data: { user } } = await supabase.auth.getUser()
+
+  // Only the login form's password sign-in asks for this (?welcome=1), so the
+  // per-page-load refresh from AuthContext costs no extra query. Email
+  // sign-ups normally get the pack in /auth/callback when they confirm; this
+  // covers a confirmation opened in another browser. Never blocks sign-in.
+  if (user && request.nextUrl.searchParams.get("welcome") === "1") {
+    const admin = getSupabaseAdmin()
+    if (admin) {
+      await grantWelcomePro(admin, user.id).catch((err: unknown) => {
+        console.error("[auth/refresh]", err instanceof Error ? err.message : err)
+      })
+      await runReferralAttribution(admin, request, response, user)
+    }
+  }
+
   return NextResponse.json({ ok: true, authenticated: !!user }, {
     headers: response.headers,
   })

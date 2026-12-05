@@ -19,8 +19,11 @@ export function isProPackDays(value: unknown): value is ProPackDays {
   return typeof value === "number" && (PRO_PACK_DAY_OPTIONS as readonly number[]).includes(value)
 }
 
-// The new pro_until for a grant of `days`, stacking onto an active pack.
-export function computeProUntil(current: string | null | undefined, days: ProPackDays, now: number = Date.now()): string {
+// The new pro_until for a grant of `days`, stacking onto an active pack. Admin
+// packs are 15 or 30 days; the welcome pack (7) and referral rewards (2-3) use
+// other whole-day lengths, so any positive whole number of days is accepted.
+export function computeProUntil(current: string | null | undefined, days: number, now: number = Date.now()): string {
+  if (!Number.isInteger(days) || days <= 0) throw new Error(`computeProUntil: invalid day count ${days}`)
   const existing = current ? Date.parse(current) : NaN
   const start = Number.isNaN(existing) || existing < now ? now : existing
   return new Date(start + days * DAY_MS).toISOString()
@@ -59,5 +62,5 @@ export function exceedsLimit(count: number, limit: QuestionLimit): boolean {
 }
 
 export function limitMessage(limit: number): string {
-  return `Your account can include up to ${limit} questions per paper. The Pro Student Pack removes this limit — contact us to get it.`
+  return `Your account can include up to ${limit} questions per paper. Refer a friend to get Pro access: every friend who signs up with a new email through your link gives you free Pro days with no limit.`
 }

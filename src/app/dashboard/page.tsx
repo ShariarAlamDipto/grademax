@@ -15,6 +15,10 @@ import { RewardsPanel } from "@/components/rewards/RewardsPanel"
 import { SubjectsBoard } from "@/components/dashboard/SubjectsBoard"
 import "@/components/dashboard/dashboard-refresh.css"
 import { loadRewards } from "@/lib/rewards/stats"
+import { getUserQuestionLimit } from "@/lib/questionLimit"
+import { proDaysBar } from "@/lib/proDaysBar"
+import ProDaysPanel from "@/components/dashboard/ProDaysPanel"
+import ReferralHub from "@/components/referrals/ReferralHub"
 
 export default async function DashboardPage() {
   const supabase = getSupabaseServer()
@@ -56,14 +60,17 @@ export default async function DashboardPage() {
   }
 
   // Step 3: Fetch profile with up-to-date role, alongside the rewards counts
-  const [{ data: profile }, rewards] = await Promise.all([
+  const [{ data: profile }, rewards, access] = await Promise.all([
     supabase
       .from("profiles")
       .select("study_level, marks_goal_pct, role")
       .eq("id", user.id)
       .single(),
     loadRewards(supabase, user.id),
+    // Same lookup the tools use for the question limit, so the bar always agrees with them.
+    getUserQuestionLimit(user),
   ])
+  const proBar = proDaysBar({ role: access.role, proUntil: access.proUntil, superAdmin: isSuperAdmin(user.email) })
 
   const studyLevel = (profile?.study_level as "igcse" | "ial" | null) ?? null
   const marksGoal = profile?.marks_goal_pct ?? 90
@@ -80,7 +87,7 @@ export default async function DashboardPage() {
           </div>
           <div className="db-header-links">
             {showTeacherPanel && <Link href="/dashboard/teacher" className="db-btn">Teacher Panel</Link>}
-            <Link href="/profile" className="db-btn">Edit Profile</Link>
+            <Link href="/profile" className="db-btn">My Profile</Link>
           </div>
         </header>
 
@@ -91,6 +98,7 @@ export default async function DashboardPage() {
             <SubjectsBoard userId={user.id} />
 
             <aside className="db-side">
+              <ProDaysPanel bar={proBar} />
               <LevelAndGoal initialLevel={studyLevel} initialGoal={marksGoal} />
               <CircularTimer />
               <section className="db-panel">
@@ -104,6 +112,13 @@ export default async function DashboardPage() {
               </section>
             </aside>
           </div>
+
+          {/* The full referral setup: link, sharing, stats, badge, ambassador status. Students only. */}
+          {access.role === "student" && !isSuperAdmin(user.email) && (
+            <section className="db-panel" id="refer" style={{ scrollMarginTop: "5rem" }}>
+              <ReferralHub variant="dashboard" />
+            </section>
+          )}
         </div>
       </div>
     </main>

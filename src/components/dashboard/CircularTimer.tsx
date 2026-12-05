@@ -48,13 +48,13 @@ export default function CircularTimer() {
   }
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/5 p-4 flex flex-col items-center justify-center">
-      <h2 className="text-lg font-semibold mb-3">Exam Timer</h2>
+    <section className="db-panel db-timer">
+      <h2>Exam Timer</h2>
 
-      <svg width="180" height="180" className="mb-3">
+      <svg width="180" height="180" className="db-timer-ring" role="img" aria-label={`Elapsed ${format(elapsed)} of ${targetMin} minutes`}>
         <g transform="translate(90,90)">
           {/* track */}
-          <circle r={radius} fill="none" stroke="rgba(255,255,255,.15)" strokeWidth="10" />
+          <circle r={radius} fill="none" stroke="var(--gm-border-2)" strokeWidth="10" />
           {/* progress ring */}
           <circle
             r={radius}
@@ -70,28 +70,29 @@ export default function CircularTimer() {
             textAnchor="middle"
             dominantBaseline="central"
             fontSize="24"
-            fill="#fff"
+            fill="var(--gm-text)" fontWeight="700"
           >
             {format(elapsed)}
           </text>
         </g>
       </svg>
 
-      <div className="flex items-center gap-3 mb-3">
-        <label className="text-sm text-white/70">Target (min):</label>
+      <div className="db-timer-target">
+        <label htmlFor="db-timer-target">Target (min):</label>
         <input
+          id="db-timer-target"
           type="number"
           value={targetMin}
           onChange={(e) => setTargetMin(Math.max(1, Number(e.target.value)))}
-          className="w-20 bg-black/30 rounded-md px-2 py-1 text-sm border border-white/10"
+          className="db-timer-input"
         />
       </div>
 
       <div className="flex gap-2">
         {!running ? (
-          <button onClick={start} className="rounded-md bg-white text-black px-3 py-1.5 text-sm">Start</button>
+          <button onClick={start} className="db-btn db-btn-gold">Start</button>
         ) : (
-          <button onClick={stop} className="rounded-md bg-emerald-500 text-white px-3 py-1.5 text-sm">Stop</button>
+          <button onClick={stop} className="db-btn">Stop</button>
         )}
       </div>
     </section>
