@@ -4,6 +4,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { limitMessage } from '@/lib/toolLimits';
 import { useQuestionLimit } from '@/lib/useQuestionLimit';
 import SignInPrompt from '@/components/SignInPrompt';
+import ReferProNudge from '@/components/referrals/ReferProNudge';
+import Link from 'next/link';
 import { usesChapterFilters, usesExamPaperFilters } from '@/lib/igcseToolSubjects';
 import { totalQuestionMarks } from '@/lib/questionMarksTotal';
 
@@ -92,7 +94,8 @@ export default function TestBuilderPage({ initialSubjects, initialTopics }: Test
   const difficulty = paperFilters ? '' : difficultyDraft;
   const [yearStart, setYearStart] = useState(2011);
   const [yearEnd, setYearEnd] = useState(new Date().getFullYear());
-  const { limit: questionLimit } = useQuestionLimit();
+  const access = useQuestionLimit();
+  const questionLimit = access.limit;
 
   // ── Question Browser ──
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
@@ -607,6 +610,8 @@ export default function TestBuilderPage({ initialSubjects, initialTopics }: Test
               />
             </div>
 
+            <ReferProNudge access={access} className="mb-3" />
+
             <button
               onClick={() => fetchQuestions(1)}
               disabled={loadingQuestions}
@@ -820,6 +825,9 @@ export default function TestBuilderPage({ initialSubjects, initialTopics }: Test
             }`}
           >
             {notice}
+            {questionLimit !== null && basketItems.length >= questionLimit && (
+              <Link href="/dashboard#refer" className="ml-1 font-semibold underline">Refer a friend</Link>
+            )}
           </div>
         )}
 

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useQuestionLimit } from '@/lib/useQuestionLimit';
+import ReferProNudge from '@/components/referrals/ReferProNudge';
 import { MAX_UNLIMITED_QUESTIONS } from '@/lib/toolLimits';
 import { parseQuestionCount } from '@/lib/questionCountInput';
 import { buildPdfInBrowser } from '@/lib/clientPdfBuild';
@@ -125,7 +126,8 @@ export default function WorksheetGenerator({ initialSubjects, initialTopics }: W
   // Kept as the raw text so the field can be emptied while typing; the count
   // actually requested is always derived (and clamped) from it.
   const [limitDraft, setLimitDraft] = useState<string>(String(DEFAULT_QUESTION_COUNT));
-  const { limit: questionLimit } = useQuestionLimit();
+  const access = useQuestionLimit();
+  const questionLimit = access.limit;
   // Admins, teachers and Pro students have no limit; the input still needs a ceiling.
   const inputMax = questionLimit ?? MAX_UNLIMITED_QUESTIONS;
   const limit = parseQuestionCount(limitDraft, inputMax, DEFAULT_QUESTION_COUNT);
@@ -560,6 +562,8 @@ export default function WorksheetGenerator({ initialSubjects, initialTopics }: W
               </label>
             </div>
           </div>
+
+          <ReferProNudge access={access} className="mb-4" />
 
           {/* Generate Button */}
           <button

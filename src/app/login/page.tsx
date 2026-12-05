@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Suspense } from "react"
 import { safeNextPath } from "@/lib/safeRedirect"
+import { normalizeCode } from "@/lib/referrals/code"
 
 function isInAppBrowser(): boolean {
   if (typeof navigator === "undefined") return false
@@ -20,7 +21,11 @@ function LoginForm() {
   const nextUrl = safeNextPath(searchParams.get("next"))
   const callbackError = searchParams.get("error")
   const isAdminRedirect = nextUrl.startsWith("/admin")
-  const [mode, setMode] = useState<"signin" | "signup">("signin")
+  // A referral link (/r/CODE) arrives as ?mode=signup&ref=CODE. The code is also
+  // kept in an httpOnly cookie for the Google path; here it is written into the
+  // new account's metadata so a confirmation opened on another device still counts.
+  const referralCode = normalizeCode(searchParams.get("ref"))
+  const [mode, setMode] = useState<"signin" | "signup">(searchParams.get("mode") === "signup" ? "signup" : "signin")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [fullName, setFullName] = useState("")
@@ -57,7 +62,9 @@ function LoginForm() {
         email,
         password,
         options: {
-          data: { full_name: fullName.trim() },
+          data: referralCode
+            ? { full_name: fullName.trim(), ref_code: referralCode }
+            : { full_name: fullName.trim() },
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`,
         },
       })
@@ -75,7 +82,7 @@ function LoginForm() {
         setError(signInError.message)
       } else {
         // Sync cookies to the server before redirect
-        await fetch("/api/auth/refresh", { method: "POST" }).catch(() => {})
+        await fetch("/api/auth/refresh?welcome=1", { method: "POST" }).catch(() => {})
         window.location.href = nextUrl
       }
     }
@@ -114,6 +121,15 @@ function LoginForm() {
           >
             Sign Up
           </button>
+        </div>
+      )}
+
+      {/* Arrived from a referral link (/r/CODE) */}
+      {referralCode && !isAdminRedirect && (
+        <div role="note" className="rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 p-3 mb-4 text-sm text-blue-800 dark:text-blue-300">
+          {mode === "signup"
+            ? "A friend invited you. The invite counts when you create a new account with an email that has never been used on GradeMax."
+            : "Referral links are for new accounts only. Signing in to an existing account works as normal, but does not count as a referral."}
         </div>
       )}
 

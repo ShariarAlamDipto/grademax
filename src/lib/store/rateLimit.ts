@@ -29,6 +29,7 @@ export const RATE_LIMITS = {
   orderLookup:   { limit: 12, windowSeconds: 300 },  // brute-force guard
   download:      { limit: 30, windowSeconds: 600 },
   suggestion:    { limit: 5,  windowSeconds: 600 },  // public suggestion box, spam guard
+  referralApply: { limit: 3,  windowSeconds: 3600 }, // ambassador applications, per user
 } satisfies Record<string, RateLimitRule>
 
 // IPv4 or IPv6 characters only, so a forged header cannot become a huge or

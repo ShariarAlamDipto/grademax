@@ -3,6 +3,8 @@ import { createServerClient } from "@supabase/ssr"
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin"
 import { publicOrigin, safeNextPath } from "@/lib/safeRedirect"
 import { trackServerEvent } from "@/lib/siteEvents"
+import { grantWelcomePro } from "@/lib/welcomePro"
+import { runReferralAttribution } from "@/lib/referrals/attach"
 
 // An account created or confirmed this recently is a sign-up, not a returning sign-in.
 const NEW_ACCOUNT_WINDOW_MS = 10 * 60 * 1000
@@ -61,6 +63,19 @@ export async function GET(request: NextRequest) {
             },
             { onConflict: "id", ignoreDuplicates: true }
           )
+          // A student signing in for the first time gets the 7-day welcome
+          // Pro pack. Needs the service-role client; never blocks sign-in.
+          const admin = getSupabaseAdmin()
+          if (admin) {
+            await grantWelcomePro(admin, authUser.id).catch((err: unknown) => {
+              console.error("[auth/callback]", err instanceof Error ? err.message : err)
+            })
+          } else {
+            console.error("[auth/callback] welcome Pro skipped: service-role client unavailable")
+          }
+          // Referral: only after the welcome pack, and only for a brand-new
+          // account. It never blocks sign-in (see referrals/attach.ts).
+          if (admin) await runReferralAttribution(admin, request, response, authUser)
           // New = the account was just created (Google) or its email was just
           // confirmed (an email sign-up finished later, possibly days after).
           const isRecent = (iso?: string | null) => !!iso && Date.now() - new Date(iso).getTime() < NEW_ACCOUNT_WINDOW_MS
