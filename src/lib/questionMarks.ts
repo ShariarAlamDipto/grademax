@@ -37,6 +37,10 @@ import printed0452 from './printedMarks/0452.json'
 // Cambridge 0450 / 0455 Paper 22, same source.
 import printed0450 from './printedMarks/0450.json'
 import printed0455 from './printedMarks/0455.json'
+// IAL Physics / Chemistry / Biology, units 1-6 (scripts/onboard_ial_<subject>.py marks).
+import printedWPH from './printedMarks/WPH.json'
+import printedWCH from './printedMarks/WCH.json'
+import printedWBI from './printedMarks/WBI.json'
 
 export { totalQuestionMarks, allQuestionMarksKnown } from './questionMarksTotal'
 
@@ -45,6 +49,7 @@ const knownMarks: Readonly<Record<string, number>> = {
   ...printed4EC1, ...printed4HB1, ...printed4MA1, ...printed4MB1, ...printed4PH1,
   ...printed4PM1, ...printedWMA11, ...printedWMA12, ...printedWMA13, ...printedWMA14,
   ...printedWME01, ...printedWST01, ...printed0625, ...printed0610, ...printed0620, ...printed0452, ...printed0450, ...printed0455,
+  ...printedWPH, ...printedWCH, ...printedWBI,
   // Hand-made tables; they agree with the printed totals and win on a clash.
   ...commerceMarks, ...computerScienceMarks, ...ialAccountingMarks, ...ialBusinessMarks, ...ictMarks,
 }

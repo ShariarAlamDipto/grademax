@@ -25,7 +25,7 @@ export function ToolsStrip() {
   return (
     <aside className="tb-strip" aria-label="Practice tools">
       <p>
-        <b>Practise your weak points.</b> Build a worksheet from the chapters you lose marks on, or, if you teach, a test from real questions.
+        <b>Build free topicwise papers from Worksheet Generator</b>
       </p>
       <div className="tb-strip-links">
         <Link href="/generate" className="tb-strip-main">Worksheet Generator</Link>

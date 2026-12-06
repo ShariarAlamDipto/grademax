@@ -31,6 +31,9 @@ export const TOOL_SUBJECT_SLOTS = [
   ['0452'],           // Cambridge IGCSE Accounting: Paper 22 (variant 2) written questions only
   ['0450'],           // Cambridge IGCSE Business Studies: Paper 22 (variant 2) case-study questions only
   ['0455'],           // Cambridge IGCSE Economics: Paper 22 (variant 2) structured questions only
+  ['WPH'],            // IAL Physics (WPH11-16): all six units, whole questions incl. Section A multiple choice
+  ['WCH'],            // IAL Chemistry (WCH11-16): all six units
+  ['WBI'],            // IAL Biology (WBI11-16): all six units
 ] as const
 
 const TOOL_SUBJECT_CODES: ReadonlySet<string> = new Set(TOOL_SUBJECT_SLOTS.flat())
