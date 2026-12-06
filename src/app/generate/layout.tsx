@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import ProPromoStrip from '@/components/referrals/ProPromoStrip'
 
 export const metadata: Metadata = {
   title: 'Edexcel Worksheet Generator – Create Custom Past Paper Worksheets Free',
@@ -43,6 +44,8 @@ export default function GenerateLayout({
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(toolSchema) }} />
+      {/* Free-Pro promotion, directly under the navbar */}
+      <ProPromoStrip />
       {children}
     </>
   )

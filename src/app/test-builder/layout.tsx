@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import ProPromoStrip from '@/components/referrals/ProPromoStrip'
 
 // Root template appends "| GradeMax" — no manual brand in the title.
 export const metadata: Metadata = {
@@ -35,5 +36,11 @@ export default function TestBuilderLayout({
 }: {
   children: React.ReactNode
 }) {
-  return children
+  return (
+    <>
+      {/* Free-Pro promotion, directly under the navbar */}
+      <ProPromoStrip />
+      {children}
+    </>
+  )
 }
