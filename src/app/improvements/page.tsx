@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { publicPageMetadata } from "@/lib/metadata"
 import SuggestionForm from "./SuggestionForm"
 import Link from "next/link"
+import { REFERRAL_DAYS } from "@/lib/referrals/constants"
 
 export const metadata: Metadata = publicPageMetadata({
   path: '/improvements',
@@ -82,7 +83,7 @@ export default function ImprovementsPage() {
         }}>
           <h2 style={{ fontSize: "1.2rem", fontWeight: 800, marginBottom: "0.6rem" }}>Become a GradeMax Campus Ambassador</h2>
           <p style={{ fontSize: "0.9rem", color: "var(--gm-text-3)", marginBottom: "0.9rem" }}>
-            Earn 3 Pro days for every friend who joins, astronomy badges, early access to new tools, a certificate and a place in our
+            Earn {REFERRAL_DAYS.ambassador} Pro days for every friend who joins, astronomy badges, early access to new tools, a certificate and a place in our
             Discord ambassador community. Any student can apply.
           </p>
           <Link href="/ambassador" style={{ display: "inline-block", padding: "0.65rem 1.4rem", fontWeight: 700, color: "#111", background: "var(--gm-amber)", borderRadius: "0.6rem", textDecoration: "none" }}>

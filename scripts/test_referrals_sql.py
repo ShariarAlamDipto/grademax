@@ -6,11 +6,13 @@ the migration and tries to break it: replays, re-registering, loops, velocity,
 caps, the 180-day ceiling, void, privileges and real concurrent races.
 
 Setup (once):  pip install --target <libs> pixeltable-pgserver psycopg2-binary
-Run:           python scripts/test_referrals_sql.py <libs> [supabase/migrations/50_referrals.sql]
+Run:           python scripts/test_referrals_sql.py <libs> [migration.sql ...]   (default: 50, 51 and 52)
 Nothing here touches the live database.
 """
 import sys, os, threading, uuid, datetime, shutil, tempfile
-libs = sys.argv[1]; migration = sys.argv[2] if len(sys.argv) > 2 else "supabase/migrations/50_referrals.sql"
+libs = sys.argv[1]
+migrations = sys.argv[2:] or ["supabase/migrations/50_referrals.sql", "supabase/migrations/51_referral_days.sql", "supabase/migrations/52_referral_friend_bonus_and_claims.sql"]
+MEMBER_DAYS, AMBASSADOR_DAYS = 3, 5   # migration 51 (9 Dec 2026); were 2 and 3
 sys.path.insert(0, libs)
 import pixeltable_pgserver, psycopg2
 
@@ -29,9 +31,9 @@ create table auth.users (id uuid primary key default gen_random_uuid(), created_
 create function auth.role() returns text language sql as $$ select 'service_role' $$;
 create table public.profiles (id uuid primary key references auth.users(id), email text, role text default 'student', pro_until timestamptz, full_name text);
 """)
-sql = open(migration, encoding="utf8").read()
-cur.execute(sql)
-print("migration applied OK")
+for migration in migrations:
+    cur.execute(open(migration, encoding="utf8").read())
+print("migrations applied OK:", ", ".join(m.rsplit("/", 1)[-1] for m in migrations))
 
 now = datetime.datetime.now(datetime.timezone.utc)
 def mkuser(age_days=30, role="student", email=None, pro_until=None, confirmed_age_days=None):
@@ -69,17 +71,17 @@ def check(name, cond, detail=""):
 # 1 basic reward
 A = mkuser(30); ca = mkcode(A); B = mkuser(0)
 r = record(A, ca, B)
-check("member gets 2 days", r[1]=="rewarded" and r[2]==2, r)
-check("pro_until moved ~2 days", abs(days_from_now(pro(A))-2) < 0.01, pro(A))
+check(f"member gets {MEMBER_DAYS} days", r[1]=="rewarded" and r[2]==MEMBER_DAYS, r)
+check(f"pro_until moved ~{MEMBER_DAYS} days", abs(days_from_now(pro(A))-MEMBER_DAYS) < 0.01, pro(A))
 
 # 2 idempotent
 r2 = record(A, ca, B)
-check("second call same account: same row, no extra days", r2[0]==r[0] and abs(days_from_now(pro(A))-2) < 0.01, (r2, pro(A)))
+check("second call same account: same row, no extra days", r2[0]==r[0] and abs(days_from_now(pro(A))-MEMBER_DAYS) < 0.01, (r2, pro(A)))
 
 # 3 same person re-registering (new account, same email hash)
 B2 = mkuser(0)
 r3 = record(A, ca, B2, email_hash="h-"+B)
-check("same email hash on a new account is not paid twice", r3[0]==r[0] and abs(days_from_now(pro(A))-2) < 0.01, r3)
+check("same email hash on a new account is not paid twice", r3[0]==r[0] and abs(days_from_now(pro(A))-MEMBER_DAYS) < 0.01, r3)
 
 # 4 self referral
 r4 = record(A, ca, A)
@@ -103,9 +105,9 @@ for i in range(6):
 check("first 5 rewarded, 6th held", [o[1] for o in outs]==["rewarded"]*5+["held"], [o[1] for o in outs])
 before = days_from_now(pro(V))
 cur.execute("select * from referral_release(%s)", (outs[5][0],)); rel = cur.fetchone()
-check("admin release pays held referral", rel[0]=="rewarded" and rel[1]==2 and abs(days_from_now(pro(V))-before-2)<0.01, rel)
+check("admin release pays held referral", rel[0]=="rewarded" and rel[1]==MEMBER_DAYS and abs(days_from_now(pro(V))-before-MEMBER_DAYS)<0.01, rel)
 cur.execute("select * from referral_release(%s)", (outs[5][0],))
-check("releasing twice does not pay twice", abs(days_from_now(pro(V))-before-2)<0.01)
+check("releasing twice does not pay twice", abs(days_from_now(pro(V))-before-MEMBER_DAYS)<0.01)
 
 # 7 monthly cap (10 for member)
 M = mkuser(30); cm = mkcode(M)
@@ -114,7 +116,7 @@ for i in range(10):
     cur.execute("update referrals set created_at = now() - interval '3 days' where referrer_id=%s", (M,))   # keep velocity out of the way
 n = mkuser(0); r7 = record(M, cm, n, ip="ipm-last")
 check("11th signup in the month is capped, no days", r7[1]=="capped" and r7[2]==0, r7)
-check("member earned exactly 20 days", abs(days_from_now(pro(M))-20)<0.01, days_from_now(pro(M)))
+check(f"member earned exactly {10*MEMBER_DAYS} days", abs(days_from_now(pro(M))-10*MEMBER_DAYS)<0.01, days_from_now(pro(M)))
 
 # 8 ceiling 180 days
 K = mkuser(30, pro_until=now+datetime.timedelta(days=178.5)); ck = mkcode(K); n = mkuser(0)
@@ -123,10 +125,10 @@ check("ceiling trims the grant to 1 whole day", r8[1]=="rewarded" and r8[2]==1 a
 n = mkuser(0); r8b = record(K, ck, n, ip="ipk2")
 check("at the ceiling a signup is capped, days unchanged", r8b[1]=="capped" and r8b[3]=="ceiling" and days_from_now(pro(K))<=180.001, (r8b, days_from_now(pro(K))))
 
-# 9 ambassador: 3 days, cap 30, velocity 15
+# 9 ambassador: AMBASSADOR_DAYS days, cap 30, velocity 15
 AM = mkuser(30); cam = mkcode(AM, tier="ambassador")
 o = [record(AM, cam, mkuser(0), ip=f"ipa{i}") for i in range(15)]
-check("ambassador: 15 in a day all rewarded at 3 days", all(x[1]=="rewarded" and x[2]==3 for x in o), [x[1:3] for x in o])
+check(f"ambassador: 15 in a day all rewarded at {AMBASSADOR_DAYS} days", all(x[1]=="rewarded" and x[2]==AMBASSADOR_DAYS for x in o), [x[1:3] for x in o])
 o16 = record(AM, cam, mkuser(0), ip="ipa16")
 check("ambassador: 16th in a day is held", o16[1]=="held", o16)
 
@@ -185,7 +187,7 @@ ts = [threading.Thread(target=w2, args=(i,)) for i in range(5)]
 [t.start() for t in ts]; [t.join() for t in ts]
 cur.execute("select count(*) from referrals where referrer_id=%s and status='rewarded'", (Q,))
 check("racing signups cannot exceed the monthly cap of 10", cur.fetchone()[0]==10)
-check("and total days = 20", abs(days_from_now(pro(Q))-20)<0.01, days_from_now(pro(Q)))
+check(f"and total days = {10*MEMBER_DAYS}", abs(days_from_now(pro(Q))-10*MEMBER_DAYS)<0.01, days_from_now(pro(Q)))
 
 # 15 ambassador approval
 U = mkuser(30); cu = mkcode(U)
@@ -298,19 +300,90 @@ r25d = record(E, ce, unconf)
 check("an unconfirmed account is refused", r25d[3]=="not_new_signup", r25d)
 late_conf = mkuser(300 * MIN, confirmed_age_days=5 * MIN)  # signed up 5 hours ago, confirmed the email just now
 r25e = record(E, ce, late_conf)
-check("signing up, then confirming hours later, still counts", r25e[1]=="rewarded" and r25e[2]==2, r25e)
-check("only that one paid", abs(days_from_now(pro(E)) - 2) < 0.01 and before_e is None, days_from_now(pro(E)))
+check("signing up, then confirming hours later, still counts", r25e[1]=="rewarded" and r25e[2]==MEMBER_DAYS, r25e)
+check("only that one paid", abs(days_from_now(pro(E)) - MEMBER_DAYS) < 0.01 and before_e is None, days_from_now(pro(E)))
 cur.execute("update auth.users set email_confirmed_at = now() - interval '3 hours' where id=%s", (late_conf,))
 r25f = record(E, ce, late_conf)
-check("a later sign-in by that friend replays the first answer, nothing more", r25f[0]==r25e[0] and abs(days_from_now(pro(E)) - 2) < 0.01, r25f)
+check("a later sign-in by that friend replays the first answer, nothing more", r25f[0]==r25e[0] and abs(days_from_now(pro(E)) - MEMBER_DAYS) < 0.01, r25f)
 cur.execute("select * from referral_record(%s,%s,%s,%s,%s,%s,%s,%s,%s)", (E, str(uuid.uuid4()), ce, "h-ghost", "ipg", "ua", None, None, 5))
 check("an account id that does not exist is refused", cur.fetchone()[3]=="not_new_signup")
 
-# 16 privileges: nobody but service_role
-cur.execute("select has_function_privilege('anon','referral_record(uuid,uuid,text,text,text,text,text,text,int)','execute'), has_function_privilege('authenticated','referral_record(uuid,uuid,text,text,text,text,text,text,int)','execute'), has_function_privilege('service_role','referral_record(uuid,uuid,text,text,text,text,text,text,int)','execute')")
+# 16 privileges: nobody but service_role (the signature gains p_late_claim in migration 52)
+cur.execute("select oid::regprocedure::text from pg_proc where proname = 'referral_record'")
+sigs = [r[0] for r in cur.fetchall()]
+check("exactly one referral_record exists", len(sigs) == 1, sigs)
+sig = sigs[0]
+cur.execute("select has_function_privilege('anon',%s,'execute'), has_function_privilege('authenticated',%s,'execute'), has_function_privilege('service_role',%s,'execute')", (sig, sig, sig))
 check("only service_role can run referral_record", cur.fetchone()==(False, False, True))
 cur.execute("select has_table_privilege('authenticated','referrals','select'), has_table_privilege('anon','referral_profiles','select')")
 check("clients cannot read referral tables", cur.fetchone()==(False, False))
+
+# 17 migration 52: the friend gets days too, and a code can be claimed after sign-up
+if any(m.endswith("52_referral_friend_bonus_and_claims.sql") for m in migrations):
+    FRIEND_DAYS = 3
+    def friend_paid(rid):
+        cur.execute("select friend_days_awarded from referrals where id=%s", (rid,)); return cur.fetchone()[0]
+    def record_late(referrer, code, referred, late=True):
+        cur.execute("select * from referral_record(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (referrer, referred, code, "h-"+referred, "ip-late-"+referred[:6], "ua", None, None, 5, late))
+        return cur.fetchone()
+    F = mkuser(60); cf = mkcode(F)
+    pal = mkuser(0)
+    rp = record(F, cf, pal, ip="ip-friend-1")
+    check("52: rewarded referral pays the referrer", rp[1]=="rewarded" and rp[2]==MEMBER_DAYS, rp)
+    check("52: and pays the friend 3 days", len(rp)==5 and rp[4]==FRIEND_DAYS and abs(days_from_now(pro(pal)) - FRIEND_DAYS) < 0.01, (rp, pro(pal)))
+    rp2 = record(F, cf, pal, ip="ip-friend-1")
+    check("52: a replay pays the friend nothing more", rp2[0]==rp[0] and abs(days_from_now(pro(pal)) - FRIEND_DAYS) < 0.01, rp2)
+    wp = mkuser(0, pro_until=now + datetime.timedelta(days=7))   # friend already holds the 7-day welcome pack
+    rw = record(F, cf, wp, ip="ip-friend-2")
+    check("52: the friend's days stack on top of the welcome pack", abs(days_from_now(pro(wp)) - 7 - FRIEND_DAYS) < 0.01, days_from_now(pro(wp)))
+    full = mkuser(0, pro_until=now + datetime.timedelta(days=179))
+    rf = record(F, cf, full, ip="ip-friend-3")
+    check("52: the friend's bonus respects the 180-day ceiling", rf[4]==1 and days_from_now(pro(full)) <= 180.01, (rf, days_from_now(pro(full))))
+    cur.execute("select referral_void(%s, 'test')", (rw[0],))
+    check("52: a void takes back the friend's bonus too", abs(days_from_now(pro(wp)) - 7) < 0.01, days_from_now(pro(wp)))
+    junk = mkuser(0)
+    rj = record(F, "WRONGCOD", junk, ip="ip-friend-4")
+    check("52: a refused referral pays the friend nothing", rj[1]=="rejected" and rj[4]==0 and pro(junk) is None, rj)
+    G = mkuser(60); cg = mkcode(G)
+    held = []
+    for i in range(6):
+        u = mkuser(0); held.append((u, record(G, cg, u, ip="ip-held-%d" % i)))
+    hu, hr = held[-1]
+    check("52: the 6th signup in a day is held, friend unpaid", hr[1]=="held" and hr[4]==0 and pro(hu) is None, hr)
+    cur.execute("select * from referral_release(%s)", (hr[0],))
+    check("52: release pays the friend", friend_paid(hr[0])==FRIEND_DAYS and abs(days_from_now(pro(hu)) - FRIEND_DAYS) < 0.01, friend_paid(hr[0]))
+    H = mkuser(60); ch = mkcode(H)
+    late = mkuser(2)                                   # joined and confirmed 2 days ago, never attributed
+    r_no = record(H, ch, late)
+    check("52: without the late flag a 2-day-old account is still refused", r_no[3]=="not_new_signup", r_no)
+    r_yes = record_late(H, ch, late)
+    check("52: a late claim within 7 days is accepted and pays both", r_yes[1]=="rewarded" and r_yes[2]==MEMBER_DAYS and r_yes[4]==FRIEND_DAYS, r_yes)
+    old8 = mkuser(8)
+    r_old = record_late(H, ch, old8)
+    check("52: a late claim for an account older than 7 days is refused", r_old[3]=="not_new_signup", r_old)
+    pre = mkuser(1)
+    cur.execute("update auth.users set created_at = timestamptz '2026-12-01', email_confirmed_at = timestamptz '2026-12-01' where id=%s", (pre,))
+    r_pre = record_late(H, ch, pre)
+    check("52: a late claim for a pre-launch account is refused", r_pre[3]=="not_new_signup", r_pre)
+    unc = mkuser(1); cur.execute("update auth.users set email_confirmed_at = null where id=%s", (unc,))
+    r_unc = record_late(H, ch, unc)
+    check("52: a late claim for an unconfirmed account is refused", r_unc[3]=="not_new_signup", r_unc)
+    newer_ref = mkuser(0.5); cn = mkcode(newer_ref)
+    older_friend = mkuser(1)
+    r_loop = record_late(newer_ref, cn, older_friend)
+    check("52: a late claim still needs the referrer to be older", r_loop[3]=="referrer_not_older", r_loop)
+    try_wrong = mkuser(1)
+    r_w1 = record_late(newer_ref, cn, try_wrong)          # a code from an account newer than the student
+    cur.execute("select count(*) from referrals where referred_id=%s", (try_wrong,)); n_w = cur.fetchone()[0]
+    check("52: a refused late claim writes no row", r_w1[1]=="rejected" and r_w1[3]=="referrer_not_older" and n_w==0, (r_w1, n_w))
+    r_w2 = record_late(H, ch, try_wrong)
+    check("52: so the student can then use their real friend's code", r_w2[1]=="rewarded" and r_w2[4]==FRIEND_DAYS, r_w2)
+    r_again = record_late(F, cf, late)
+    check("52: an account already referred cannot claim a second code", r_again[0]==r_yes[0], r_again)
+    for fn in ("referral_friend_days()", "_referral_friend_bonus(uuid)", "_referral_award(uuid)", "_referral_award_core(uuid)"):
+        cur.execute("select has_function_privilege('anon',%s,'execute'), has_function_privilege('authenticated',%s,'execute')", (fn, fn))
+        check("52: clients cannot run " + fn, cur.fetchone()==(False, False))
 
 print("\nFAILED:", fails if fails else "none")
 srv.cleanup() if hasattr(srv, "cleanup") else None

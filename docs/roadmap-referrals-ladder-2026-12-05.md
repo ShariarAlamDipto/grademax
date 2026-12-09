@@ -16,8 +16,9 @@ column when a phase moves. Nothing in here contains a key, password or `.env.loc
 ## 1. Referral program: decisions (user, 5 Dec 2026)
 
 - **Reward at a new email signup** (a confirmed email: Google, or an email link confirmed).
-- **Two tiers.** Everyone is a member with a link: **2 days** of Pro per signup. Campus
-  ambassadors: **3 days** per signup plus perks.
+- **Two tiers.** Everyone is a member with a link: **3 days** of Pro per signup. Campus
+  ambassadors: **5 days** per signup plus perks. (Raised from 2 / 3 on 9 Dec 2026 by
+  migration 51, applied live the same day; monthly caps and velocity limits unchanged.)
 - **Perks for ambassadors (all of them):** badge, higher cap, early access, certificate, a
   mention on social (only with the ambassador's consent). **Badges are named after
   astronomy:** Comet 1, Moon 5, Planet 15, Star 40, Nebula 80, Galaxy 150 qualified signups.
@@ -122,10 +123,30 @@ is never committed; if it ever changes, old email hashes stop matching, so keep 
 - **Live database (5 Dec):** migration 50 applied in one transaction through the session pooler. Checked live: 3 tables
   with RLS and no client policies; anon/authenticated have no table or function rights (also checked through the
   REST API with the browser key); tier rules (2, 10, 5) / (3, 30, 15); then, inside a transaction that was rolled back,
-  a new signup paid 2 days through the live profile guard trigger, a replay paid nothing, an existing account was
+  a new signup paid 2 days (3 since migration 51) through the live profile guard trigger, a replay paid nothing, an existing account was
   refused with no row, a pre-launch account and a wrong code were refused, void took the days back, an approval
   worked, a "university" application was refused. Nothing from the check remained.
 - Not done: clicking through the logged-in UI in a browser.
+- **Migration 51 (9 Dec):** `referral_tier_rules` now returns (3, 10, 5) / (5, 30, 15). Guarded apply (refused unless the
+  live values were still 2 / 3), old definition saved in `data/backups/referral_days_2026-12-09/`. Rolled-back live test:
+  a member's new signup paid 3 days, the same referrer as an approved ambassador was paid 5, every refusal still held.
+- **Why no referral had counted in production (found 6 Dec):** Supabase's redirect allow-list lacks www.grademax.org, so
+  sign-ins return to the Site URL (old domain) and `/auth/callback` never ran: no welcome pack, no referral. Code fix:
+  `src/lib/authCodeRescue.ts` (proxy forwards `/?code=` to the callback). Dashboard fix (user): Site URL
+  `https://www.grademax.org`, Redirect URLs `https://www.grademax.org/**` and `https://grademax.org/**`.
+- **Migration 52 + app (9 Dec), modelled on how established programs work (Dropbox-style two-sided
+  reward; Impact/Dub-style attribution where a code given on purpose beats a cookie and the code
+  is kept server-side):**
+  - The friend gets `FRIEND_BONUS_DAYS` (3) on top of the welcome pack when the referral is rewarded,
+    or capped only for the referrer's limits; held rows pay on release; a void takes it back.
+  - A friend's code field on sign-up (`/login`); Google carries it as `?ref=` on the callback.
+  - "Did a friend invite you?" on `/referrals` (`POST /api/referrals/claim`, 5 tries an hour) for the
+    first 7 days (a late claim: skips the 60-minute window only).
+  - When a sign-up cannot be recorded at the time (secret missing, database error) its code is kept
+    in `app_metadata.referral_pending` and recorded at the next sign-in.
+  - Payment stays at sign-up (user's decision, 9 Dec).
+  - **Order:** apply migration 52 BEFORE deploying the app (the app sends `p_late_claim` and reads
+    `friend_days_awarded`; the migration is safe for the old app).
 
 ### Accepted risks (known, bounded, your call)
 - **Payout needs no activity** (your decision). The real cost of farming is a confirmed mailbox per

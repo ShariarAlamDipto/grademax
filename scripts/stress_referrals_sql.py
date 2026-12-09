@@ -26,7 +26,7 @@ import argparse, collections, datetime as dt, math, random, statistics, sys, tem
 
 ap = argparse.ArgumentParser()
 ap.add_argument("libs")
-ap.add_argument("--migration", default="supabase/migrations/50_referrals.sql")
+ap.add_argument("--migration", action="append", help="repeatable; default 50, 51 and 52")
 ap.add_argument("--days", type=int, default=120)
 ap.add_argument("--step-hours", type=int, default=6)
 ap.add_argument("--students", type=int, default=3000)
@@ -41,7 +41,7 @@ rng = random.Random(args.seed)
 UTC = dt.timezone.utc
 DAY = dt.timedelta(days=1)
 H24 = dt.timedelta(hours=24)
-RULES = {"member": (2, 10, 5), "ambassador": (3, 30, 15)}   # days, month cap, velocity
+RULES = {"member": (3, 10, 5), "ambassador": (5, 30, 15)}   # days, month cap, velocity (migration 51, 9 Dec 2026)
 IP_VELOCITY, DOMAIN_LIMIT, CEILING_DAYS = 5, 2, 180
 PROGRAM_START = dt.datetime(2026, 12, 5, tzinfo=UTC)
 NEW_ACCOUNT_WINDOW, SIGNUP_WINDOW = dt.timedelta(days=7), dt.timedelta(minutes=60)
@@ -61,7 +61,11 @@ create table auth.users (id uuid primary key default gen_random_uuid(), created_
 create function auth.role() returns text language sql as $$ select 'service_role' $$;
 create table public.profiles (id uuid primary key references auth.users(id), email text, role text default 'student', pro_until timestamptz, full_name text);
 """)
-cur.execute(open(args.migration, encoding="utf8").read())
+MIGRATIONS = args.migration or ["supabase/migrations/50_referrals.sql", "supabase/migrations/51_referral_days.sql", "supabase/migrations/52_referral_friend_bonus_and_claims.sql"]
+# Migration 52: the referred friend also gets days (rewarded, or capped for the referrer's limits).
+FRIEND_DAYS = 3 if any(m.endswith("52_referral_friend_bonus_and_claims.sql") for m in MIGRATIONS) else 0
+for migration in MIGRATIONS:
+    cur.execute(open(migration, encoding="utf8").read())
 cur.execute("alter system set max_connections = 200")
 print("migration applied")
 # Phase C (bulk-*) and the month-boundary test (mb-*) plant rows that bypass the function on purpose; invariants ignore them.
@@ -147,14 +151,25 @@ class Model:
                    if r["status"] == "rewarded" and r["decided"] is not None and r["decided"] >= ms)
         row["tier"] = tier
         if paid >= cap:
-            row.update(status="capped", reason="monthly_cap", decided=now); return
+            row.update(status="capped", reason="monthly_cap", decided=now); self.friend(row, now); return
         u = self.users[row["referrer"]]
         base = max(u["pro"] if u["pro"] is not None else now, now)
         grant = min(days, math.floor((now + CEILING_DAYS * DAY - base).total_seconds() / 86400))
         if grant <= 0:
-            row.update(status="capped", reason="ceiling", decided=now); return
+            row.update(status="capped", reason="ceiling", decided=now); self.friend(row, now); return
         u["pro"] = base + dt.timedelta(days=grant)
         row.update(status="rewarded", reason=None, days=grant, decided=now)
+        self.friend(row, now)
+
+    def friend(self, row, now):
+        """_referral_friend_bonus (migration 52): pay the referred friend once."""
+        fu = self.users.get(row["referred"])
+        if not FRIEND_DAYS or fu is None or row.get("fdays", 0) > 0: return
+        base = max(fu["pro"] if fu["pro"] is not None else now, now)
+        grant = min(FRIEND_DAYS, math.floor((now + CEILING_DAYS * DAY - base).total_seconds() / 86400))
+        if grant <= 0: return
+        fu["pro"] = base + dt.timedelta(days=grant)
+        row["fdays"] = grant
 
 M = Model()
 codes_used = set()
@@ -191,7 +206,7 @@ def call(referrer, referred, code, h, ip=None, precheck=None, domain=None, kind=
     calls[kind] += 1
     cur.execute("select * from referral_record(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (referrer, referred, code, h, ip, "ua", precheck, domain, IP_VELOCITY))
-    rid, status, days, reason = cur.fetchone()
+    rid, status, days, reason = cur.fetchone()[:4]
     # The function's now() is the new row's created_at (one transaction): read it back.
     new_row = None
     if rid is not None and rid not in M.rows:
@@ -218,6 +233,14 @@ def call(referrer, referred, code, h, ip=None, precheck=None, domain=None, kind=
             mismatches.append((kind, "pro_until", want, got))
         if status == "rewarded" and got > now + CEILING_DAYS * DAY + dt.timedelta(milliseconds=1):
             mismatches.append((kind, "ceiling passed", got, now))
+    if ins and referred in M.users:
+        cur.execute("select pro_until, (select friend_days_awarded from referrals where id=%s) from profiles where id=%s", (rid, referred)) if FRIEND_DAYS else cur.execute("select pro_until, 0 from profiles where id=%s", (referred,))
+        got, fdays = cur.fetchone()
+        want = M.users[referred]["pro"]
+        if (got is None) != (want is None) or (got and abs((got - want).total_seconds()) > 0.001):
+            mismatches.append((kind, "friend pro_until", want, got))
+        if fdays != M.rows[rid].get("fdays", 0):
+            mismatches.append((kind, "friend days", M.rows[rid].get("fdays", 0), fdays))
     return status
 
 def admin(fn, rid, *extra):
@@ -249,6 +272,9 @@ def admin(fn, rid, *extra):
             u = M.users.get(row["referrer"])
             if row["status"] == "rewarded" and u and row["days"] > 0 and u["pro"] is not None and u["pro"] > now:
                 u["pro"] = max(now, u["pro"] - dt.timedelta(days=row["days"]))
+            fu = M.users.get(row["referred"])
+            if fu and row.get("fdays", 0) > 0 and fu["pro"] is not None and fu["pro"] > now:
+                fu["pro"] = max(now, fu["pro"] - dt.timedelta(days=row["fdays"]))
             row.update(status="voided", reason="fraud", decided=now)
         if out != exp: mismatches.append(("void", exp, out))
         if row["referrer"] in M.users:
@@ -365,7 +391,7 @@ check(f"A: every one of {total_calls} calls matched the reference model", not mi
 
 # ============================================================================ global invariants
 def invariants(label):
-    q = lambda s: (cur.execute(s), cur.fetchall())[1]
+    q = lambda s, params=None: (cur.execute(s, params), cur.fetchall())[1]
     check(f"{label}: one row per referred account and per email",
           q("select count(*) - count(distinct referred_id) - count(*) filter (where referred_id is null) from real_referrals")[0][0] == 0
           and q("select count(*) - count(distinct referred_email_hash) from real_referrals")[0][0] == 0)
@@ -394,7 +420,7 @@ def invariants(label):
     check(f"{label}: no self edge", q("select count(*) from real_referrals where referrer_id = referred_id")[0][0] == 0)
     check(f"{label}: days only on rewarded rows, within the tier",
           q("""select count(*) from real_referrals where (status <> 'rewarded' and days_awarded <> 0 and status <> 'voided')
-               or (status = 'rewarded' and (days_awarded < 1 or days_awarded > case tier_at_signup when 'ambassador' then 3 else 2 end))""")[0][0] == 0)
+               or (status = 'rewarded' and (days_awarded < 1 or days_awarded > case tier_at_signup when 'ambassador' then %s else %s end))""", (RULES["ambassador"][0], RULES["member"][0]))[0][0] == 0)
     # Rows only ever move back in time here (the simulation shifts them), so the count
     # since this real Dhaka month's start can only shrink after each decision.
     over = q("""select count(*) from (

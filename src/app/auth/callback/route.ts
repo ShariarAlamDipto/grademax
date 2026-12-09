@@ -5,6 +5,7 @@ import { publicOrigin, safeNextPath } from "@/lib/safeRedirect"
 import { trackServerEvent } from "@/lib/siteEvents"
 import { grantWelcomePro } from "@/lib/welcomePro"
 import { runReferralAttribution } from "@/lib/referrals/attach"
+import { isMissingVerifierError } from "@/lib/authCodeRescue"
 
 // An account created or confirmed this recently is a sign-up, not a returning sign-in.
 const NEW_ACCOUNT_WINDOW_MS = 10 * 60 * 1000
@@ -91,6 +92,14 @@ export async function GET(request: NextRequest) {
 
     // A short reason only (Supabase's error code), never the message text.
     await trackServerEvent("sign_in_failed", "/auth/callback", error.code ?? "exchange_failed")
+    // Confirmation link opened on another device: the email is confirmed, the
+    // student just signs in here (that sign-in runs the welcome pack and referral).
+    if (isMissingVerifierError(error.message)) {
+      const login = new URL("/login", origin)
+      login.searchParams.set("confirmed", "1")
+      login.searchParams.set("next", next)
+      return NextResponse.redirect(login)
+    }
     return NextResponse.redirect(
       new URL(`/login?error=${encodeURIComponent(error.message)}`, origin)
     )

@@ -35,11 +35,28 @@ export default function NavAuthSection() {
     )
   }
 
+  // Referral rewards are for students only.
+  const showRefer = !isTeacher && !isAdmin
+
   return (
+    <div className="flex items-center gap-1.5">
+      {/* End of the nav: Refer & Earn (left), Dashboard (right). Icons from xl, labels from 2xl; smaller screens use the account menu. */}
+      {showRefer && (
+        <Link href="/referrals" aria-label="Refer & Earn" title="Refer & Earn" className={`${NAV_BTN} border-amber-400/60 text-amber-700 dark:text-amber-300 hover:bg-amber-400/10`}>
+          <GiftIcon />
+          <span className="hidden 2xl:inline">Refer &amp; Earn</span>
+        </Link>
+      )}
+      <Link href="/dashboard" aria-label="Dashboard" title="Dashboard" className={`${NAV_BTN} border-gray-200 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5`}>
+        <DashboardIcon />
+        <span className="hidden 2xl:inline">Dashboard</span>
+      </Link>
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setDropdownOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full border border-gray-200 dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 pl-1 pr-2 py-1 transition-colors"
+        aria-label="Account menu"
+        aria-expanded={dropdownOpen}
+        className="flex items-center gap-1 rounded-full border border-gray-200 dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 pl-1 pr-2 py-1 transition-colors"
       >
         {avatarUrl ? (
           <img
@@ -53,9 +70,6 @@ export default function NavAuthSection() {
             {initials}
           </div>
         )}
-        <span className="text-sm font-medium hidden sm:inline max-w-[100px] truncate">
-          {displayName}
-        </span>
         <svg className="w-3.5 h-3.5 text-gray-400 dark:text-white/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
@@ -72,21 +86,16 @@ export default function NavAuthSection() {
             onClick={() => setDropdownOpen(false)}
             className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
           >
-            <svg className="w-4 h-4 text-gray-400 dark:text-white/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h5a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm9 0a1 1 0 011-1h5a1 1 0 011 1v3a1 1 0 01-1 1h-5a1 1 0 01-1-1V5zM4 16a1 1 0 011-1h5a1 1 0 011 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3zm9-4a1 1 0 011-1h5a1 1 0 011 1v7a1 1 0 01-1 1h-5a1 1 0 01-1-1v-7z" />
-            </svg>
+            <DashboardIcon className="w-4 h-4 text-gray-400 dark:text-white/60" />
             Dashboard
           </Link>
-          {/* Referral rewards are for students only. */}
-          {!isTeacher && !isAdmin && (
+          {showRefer && (
             <Link
-              href="/dashboard#refer"
+              href="/referrals"
               onClick={() => setDropdownOpen(false)}
               className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
             >
-              <svg className="w-4 h-4 text-gray-400 dark:text-white/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
-              </svg>
+              <GiftIcon className="w-4 h-4 text-gray-400 dark:text-white/60" />
               Refer &amp; Earn
             </Link>
           )}
@@ -129,5 +138,25 @@ export default function NavAuthSection() {
         </div>
       )}
     </div>
+    </div>
+  )
+}
+
+// Compact nav button; shown from xl (1280px); below that the account menu holds the same links.
+const NAV_BTN = "hidden xl:inline-flex items-center gap-1.5 rounded-full border px-2 2xl:px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors"
+
+function GiftIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+    </svg>
+  )
+}
+
+function DashboardIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h5a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm9 0a1 1 0 011-1h5a1 1 0 011 1v3a1 1 0 01-1 1h-5a1 1 0 01-1-1V5zM4 16a1 1 0 011-1h5a1 1 0 011 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3zm9-4a1 1 0 011-1h5a1 1 0 011 1v7a1 1 0 01-1 1h-5a1 1 0 01-1-1v-7z" />
+    </svg>
   )
 }

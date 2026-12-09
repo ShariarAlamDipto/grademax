@@ -2,14 +2,16 @@
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 import AstronomyBadge from "@/components/referrals/AstronomyBadge"
+import FriendCodeCard, { type FriendCodeState } from "@/components/referrals/FriendCodeCard"
 import { ASTRONOMY_TIERS } from "@/lib/referrals/badges"
+import { REFERRAL_DAYS } from "@/lib/referrals/constants"
 import type { ReferralBadge } from "@/lib/referrals/badges"
 import type { ReferralSummary } from "@/lib/referrals/stats"
 
 // The whole referral setup: link + sharing, stats, astronomy badge, ambassador
 // status and recent friends. Used on /referrals and inside the dashboard.
 
-interface ReferralData {
+interface ReferralData extends FriendCodeState {
   eligible: boolean
   code?: string
   link?: string
@@ -40,7 +42,7 @@ const shareBtn: React.CSSProperties = {
 }
 
 export function shareMessage(link: string): string {
-  return `I use GradeMax for free past papers, topic worksheets and test papers. Sign up with a new email through my link: ${link}`
+  return `I use GradeMax for free past papers, topic worksheets and test papers. Sign up with a new email through my link and we both get free Pro days: ${link}`
 }
 
 export default function ReferralHub({ variant = "page" }: ReferralHubProps) {
@@ -111,9 +113,12 @@ export default function ReferralHub({ variant = "page" }: ReferralHubProps) {
         </Title>
         <p style={{ ...muted, marginTop: "0.35rem" }}>
           You get <strong>{data.daysPerSignup} days</strong> of unrestricted Pro for every friend who signs up with a
-          new, confirmed email through your link. Your friend gets their own welcome pack too.
+          new, confirmed email through your link. Your friend gets <strong>{data.friendBonusDays} extra days</strong> on top of
+          their welcome pack, so you both win.
         </p>
       </div>
+
+      <FriendCodeCard state={data} onClaimed={load} />
 
       {data.suspended && (
         <div style={{ ...card, borderColor: "rgba(239,68,68,0.5)" }}>Your referral link is paused. Please contact us if you think this is a mistake.</div>
@@ -182,7 +187,7 @@ export default function ReferralHub({ variant = "page" }: ReferralHubProps) {
         <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "0.5rem" }}>Campus Ambassador</h3>
         {isAmbassador ? (
           <>
-            <p>You are a Campus Ambassador: <strong>3 days</strong> per friend, a higher monthly limit, early access to new tools,
+            <p>You are a Campus Ambassador: <strong>{REFERRAL_DAYS.ambassador} days</strong> per friend, a higher monthly limit, early access to new tools,
               {data.ambassador?.perks.socialMention ? " a mention on our social pages," : ""} and a certificate.</p>
             <p style={{ marginTop: "0.7rem" }}><Link href="/referrals/certificate" style={{ textDecoration: "underline" }}>View and print your certificate</Link></p>
           </>
@@ -190,7 +195,7 @@ export default function ReferralHub({ variant = "page" }: ReferralHubProps) {
           <p>Your application is waiting for review. Thank you!</p>
         ) : (
           <>
-            <p>Ambassadors earn 3 days per friend (instead of 2), a higher monthly limit, a certificate, early access to new tools,
+            <p>Ambassadors earn {REFERRAL_DAYS.ambassador} days per friend (instead of {REFERRAL_DAYS.member}), a higher monthly limit, a certificate, early access to new tools,
               a place in our Discord ambassador community and, if they agree, a mention on our social pages.</p>
             {data.application?.status === "rejected" && <p style={{ ...muted, marginTop: "0.4rem" }}>Your last application was not accepted. You can apply again with more detail.</p>}
             <p style={{ marginTop: "0.7rem" }}><Link href="/ambassador" style={{ textDecoration: "underline", fontWeight: 700 }}>Apply to be a GradeMax Campus Ambassador</Link></p>

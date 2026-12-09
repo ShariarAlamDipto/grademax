@@ -4,7 +4,6 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { limitMessage } from '@/lib/toolLimits';
 import { useQuestionLimit } from '@/lib/useQuestionLimit';
 import SignInPrompt from '@/components/SignInPrompt';
-import ReferProNudge from '@/components/referrals/ReferProNudge';
 import Link from 'next/link';
 import { usesChapterFilters, usesExamPaperFilters } from '@/lib/igcseToolSubjects';
 import { totalQuestionMarks } from '@/lib/questionMarksTotal';
@@ -94,8 +93,7 @@ export default function TestBuilderPage({ initialSubjects, initialTopics }: Test
   const difficulty = paperFilters ? '' : difficultyDraft;
   const [yearStart, setYearStart] = useState(2011);
   const [yearEnd, setYearEnd] = useState(new Date().getFullYear());
-  const access = useQuestionLimit();
-  const questionLimit = access.limit;
+  const { limit: questionLimit } = useQuestionLimit();
 
   // ── Question Browser ──
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
@@ -609,8 +607,6 @@ export default function TestBuilderPage({ initialSubjects, initialTopics }: Test
                 onYearEndChange={setYearEnd}
               />
             </div>
-
-            <ReferProNudge access={access} className="mb-3" />
 
             <button
               onClick={() => fetchQuestions(1)}

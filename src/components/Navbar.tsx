@@ -151,7 +151,7 @@ export default function Navbar() {
             className="gm-link inline-flex shrink-0 items-center gap-1.5 rounded-full p-2 text-xs whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gm-blue)]"
           >
             <SocialIcon id="discord" size={16} />
-            <span className="hidden xl:inline">Join Discord</span>
+            <span className="hidden 2xl:inline">Join Discord</span>
           </a>
           <NavAuthSection />
           <button
