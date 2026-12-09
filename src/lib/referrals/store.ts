@@ -37,6 +37,7 @@ export function supabaseReferralStore(db: SupabaseClient): ReferralStore {
         p_precheck: p.precheck,
         p_email_domain: p.emailDomain,
         p_ip_velocity: p.ipVelocity,
+        p_late_claim: p.lateClaim,
       })
       if (error) throw new Error(`referral_record failed: ${error.message}`)
       const row = Array.isArray(data) ? data[0] : data
@@ -44,6 +45,7 @@ export function supabaseReferralStore(db: SupabaseClient): ReferralStore {
         status: String(row?.status ?? "error"),
         daysAwarded: Number(row?.days_awarded ?? 0),
         reason: (row?.reason as string | null) ?? null,
+        friendDays: Number(row?.friend_days_awarded ?? 0),
       }
     },
   }

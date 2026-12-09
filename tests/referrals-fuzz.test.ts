@@ -128,7 +128,7 @@ test("fuzz: attribution never throws, never reaches storage for an ineligible ac
       async record(p) {
         calls.push(p)
         if (behaviour === 2) throw new Error("rpc failed")
-        return { status: "rewarded", daysAwarded: 2, reason: null }
+        return { status: "rewarded", daysAwarded: 2, reason: null, friendDays: 3 }
       },
     }
     const createdAt = r.next() < 0.5 ? new Date(NOW - r.int(NEW_ACCOUNT_WINDOW_DAYS * DAY)).toISOString() : r.pick([

@@ -19,12 +19,16 @@ export interface RecordParams {
   /** Set only for uncommon mail domains (catch-all farming check). */
   emailDomain: string | null
   ipVelocity: number
+  /** Skip the 60-minute sign-up window (the database keeps the 7-day limit). */
+  lateClaim: boolean
 }
 
 export interface RecordResult {
   status: string
   daysAwarded: number
   reason: string | null
+  /** Bonus days the referred friend received. */
+  friendDays: number
 }
 
 export interface ReferralStore {
@@ -39,8 +43,16 @@ export interface AttributeInput {
   createdAt: string | null | undefined
   /** user_metadata.ref_code, written when the account was created. */
   metadataRef: string | null | undefined
+  /** A code the student gave on purpose: ?ref on the Google callback, or typed on /referrals. */
+  explicitRef?: string | null
   /** The gm_ref cookie. */
   cookieRef: string | null | undefined
+  /**
+   * A late claim: the account is new (7 days) but past the 60-minute sign-up
+   * window. Only for a code the student typed, or one kept server-side when
+   * the sign-up could not be attributed at the time.
+   */
+  lateClaim?: boolean
   ip: string
   userAgent: string | null | undefined
   now?: number
@@ -48,7 +60,15 @@ export interface AttributeInput {
 
 export type AttributeOutcome =
   | { outcome: "disabled" | "not_new" | "unconfirmed" | "no_code" | "unknown_code" | "error" }
-  | { outcome: "recorded"; status: string; daysAwarded: number; reason: string | null }
+  | { outcome: "recorded"; status: string; daysAwarded: number; reason: string | null; friendDays: number }
+
+/**
+ * The code to use, strongest first: the one written into the account at
+ * sign-up, then one given on purpose, then the link cookie.
+ */
+export function chooseReferralCode(input: Pick<AttributeInput, "metadataRef" | "explicitRef" | "cookieRef">): string | null {
+  return normalizeCode(input.metadataRef) ?? normalizeCode(input.explicitRef) ?? normalizeCode(input.cookieRef)
+}
 
 /**
  * Called after a sign-in. Never throws: a referral problem must not block a
@@ -64,10 +84,10 @@ export async function attributeReferral(
   if (!isNewAccountEligible(input.createdAt, now)) return { outcome: "not_new" }
   if (!input.emailConfirmedAt || !input.email) return { outcome: "unconfirmed" }
   // Existing accounts signing in through a referral link: nothing is counted.
-  if (!isFreshSignup(input.createdAt, input.emailConfirmedAt, now)) return { outcome: "not_new" }
+  // A late claim still needs a new account (checked above), just not the 60-minute window.
+  if (!input.lateClaim && !isFreshSignup(input.createdAt, input.emailConfirmedAt, now)) return { outcome: "not_new" }
 
-  // Signup metadata first: it was written when the account was created.
-  const code = normalizeCode(input.metadataRef) ?? normalizeCode(input.cookieRef)
+  const code = chooseReferralCode(input)
   if (!code) return { outcome: "no_code" }
 
   try {
@@ -95,8 +115,9 @@ export async function attributeReferral(
       precheck,
       emailDomain: uncommonDomain(normalised),
       ipVelocity: VELOCITY_PER_IP,
+      lateClaim: !!input.lateClaim,
     })
-    return { outcome: "recorded", status: result.status, daysAwarded: result.daysAwarded, reason: result.reason }
+    return { outcome: "recorded", status: result.status, daysAwarded: result.daysAwarded, reason: result.reason, friendDays: result.friendDays }
   } catch (err) {
     console.error("[referrals] attribution failed:", err instanceof Error ? err.message : err)
     return { outcome: "error" }

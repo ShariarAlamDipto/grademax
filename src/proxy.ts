@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 import { isPublicToolsTrialActive } from "@/lib/publicToolsTrial"
 import { PATHNAME_HEADER } from "@/lib/adminAccess"
+import { authCallbackRescuePath } from "@/lib/authCodeRescue"
+import { publicOrigin } from "@/lib/safeRedirect"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Canonicalization (SEO). Runs before auth so a non-canonical URL 301s in a
@@ -92,6 +94,14 @@ export async function proxy(request: NextRequest) {
   // MCP clients. Bypass everything below.
   if (request.nextUrl.pathname.startsWith("/api/mcp")) {
     return NextResponse.next({ request: { headers: request.headers } })
+  }
+
+  // A sign-in code that Supabase sent to the homepage: finish it on the server.
+  const rescuePath = authCallbackRescuePath(request.nextUrl)
+  if (rescuePath) {
+    const rescue = NextResponse.redirect(new URL(rescuePath, publicOrigin(request)), 307)
+    rescue.headers.set("Cache-Control", "no-store")
+    return rescue
   }
 
   // Canonicalize path casing + unicode dashes first — a single same-host 301.
@@ -185,6 +195,8 @@ export const config = {
     "/lectures/:path*",
     "/generate/:path*",
     "/login",
+    // Homepage only when it carries ?code= (see authCodeRescue.ts).
+    { source: "/", has: [{ type: "query", key: "code" }] },
     "/((?!_next/|api/)[^A-Z%‐-―−]*[A-Z%‐-―−].*)",
   ],
 }

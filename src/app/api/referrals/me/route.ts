@@ -3,7 +3,8 @@ import { requireAuth } from "@/lib/apiAuth"
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin"
 import { publicOrigin } from "@/lib/safeRedirect"
 import { evaluateReferralBadge } from "@/lib/referrals/badges"
-import { MAX_DAYS_AHEAD, MONTHLY_CAP, REFERRAL_DAYS } from "@/lib/referrals/constants"
+import { FRIEND_BONUS_DAYS, MAX_DAYS_AHEAD, MONTHLY_CAP, PENDING_REF_KEY, REFERRAL_DAYS } from "@/lib/referrals/constants"
+import { isNewAccountEligible } from "@/lib/referrals/evaluate"
 import { isMissingReferralSchema, NOT_SWITCHED_ON } from "@/lib/referrals/errors"
 import { summarizeReferrals, type ReferralRow } from "@/lib/referrals/stats"
 import { ensureReferralProfile } from "@/lib/referrals/store"
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
 
     const rp = await ensureReferralProfile(db, auth.user.id)
 
-    const [referralsRes, applicationRes] = await Promise.all([
+    const [referralsRes, applicationRes, joinedRes] = await Promise.all([
       db.from("referrals")
         .select("status, days_awarded, created_at, decided_at")
         .eq("referrer_id", auth.user.id)
@@ -47,9 +48,17 @@ export async function GET(request: Request) {
         .eq("user_id", auth.user.id)
         .order("created_at", { ascending: false })
         .limit(10),
+      // Did this student join through a friend? Status and bonus only, never who.
+      db.from("referrals")
+        .select("status, friend_days_awarded")
+        .eq("referred_id", auth.user.id)
+        .limit(1),
     ])
     if (referralsRes.error) throw referralsRes.error
     if (applicationRes.error) throw applicationRes.error
+    if (joinedRes.error) throw joinedRes.error
+    const joinedRow = joinedRes.data?.[0]
+    const pendingCode = typeof auth.user.app_metadata?.[PENDING_REF_KEY] === "string"
 
     const summary = summarizeReferrals((referralsRes.data ?? []) as ReferralRow[], rp.tier, Date.now())
     const origin = publicOrigin(request)
@@ -75,6 +84,13 @@ export async function GET(request: Request) {
         summary,
         badge: evaluateReferralBadge(summary.qualified),
         application: latest ? { status: latest.status, created_at: latest.created_at } : null,
+        friendBonusDays: FRIEND_BONUS_DAYS,
+        // The student's own side: joined through a friend, or may still add a code.
+        joined: joinedRow
+          ? { status: joinedRow.status as string, friendDays: Number(joinedRow.friend_days_awarded ?? 0) }
+          : null,
+        canClaim: !joinedRow && !pendingCode && !!auth.user.email_confirmed_at && isNewAccountEligible(auth.user.created_at, Date.now()),
+        claimPending: !joinedRow && pendingCode,
         ambassador: isAmbassador
           ? {
               since: rp.ambassador_since,

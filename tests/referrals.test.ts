@@ -4,34 +4,37 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   REFERRAL_DAYS, MONTHLY_CAP, MAX_DAYS_AHEAD, NEW_ACCOUNT_WINDOW_DAYS, PROGRAM_START_ISO,
-  VELOCITY_PER_REFERRER, VELOCITY_PER_IP, SIGNUP_WINDOW_MINUTES,
+  VELOCITY_PER_REFERRER, VELOCITY_PER_IP, SIGNUP_WINDOW_MINUTES, FRIEND_BONUS_DAYS,
 } from "../src/lib/referrals/constants"
+import { claimReply } from "../src/lib/referrals/claim"
 import { generateReferralCode, normalizeCode, CODE_ALPHABET } from "../src/lib/referrals/code"
 import { normalizeEmail, isDisposableEmail, uncommonDomain } from "../src/lib/referrals/email"
 import { isFreshSignup, isNewAccountEligible, staticRejection } from "../src/lib/referrals/evaluate"
 import { evaluateReferralBadge, ASTRONOMY_TIERS } from "../src/lib/referrals/badges"
 import { makeHasher } from "../src/lib/referrals/hash"
-import { attributeReferral, type ReferralStore, type RecordParams } from "../src/lib/referrals/service"
+import { attributeReferral, chooseReferralCode, type ReferralStore, type RecordParams } from "../src/lib/referrals/service"
 
 const NOW = Date.parse("2026-12-10T08:00:00Z")
 const DAY = 24 * 60 * 60 * 1000
 const iso = (ms: number) => new Date(ms).toISOString()
 
 // ── numbers the user decided ────────────────────────────────────────────────
-test("reward sizes: member 2 days, ambassador 3 days, ceiling 180 days", () => {
-  assert.equal(REFERRAL_DAYS.member, 2)
-  assert.equal(REFERRAL_DAYS.ambassador, 3)
+test("reward sizes: member 3 days, ambassador 5 days, ceiling 180 days", () => {
+  assert.equal(REFERRAL_DAYS.member, 3)
+  assert.equal(REFERRAL_DAYS.ambassador, 5)
   assert.equal(MAX_DAYS_AHEAD, 180)
   assert.ok(MONTHLY_CAP.ambassador > MONTHLY_CAP.member)
 })
 
 test("the SQL function carries the same numbers as the TypeScript constants", () => {
-  const sql = readFileSync(join(__dirname, "../supabase/migrations/50_referrals.sql"), "utf8")
+  // The rules live in the newest migration that defines referral_tier_rules (51 since 9 Dec 2026).
+  const sql = readFileSync(join(__dirname, "../supabase/migrations/51_referral_days.sql"), "utf8")
+  const base = readFileSync(join(__dirname, "../supabase/migrations/50_referrals.sql"), "utf8")
   const tuple = (tier: "member" | "ambassador") =>
     new RegExp(`\\('${tier}',\\s*${REFERRAL_DAYS[tier]},\\s*${MONTHLY_CAP[tier]},\\s*${VELOCITY_PER_REFERRER[tier]}\\)`)
   assert.match(sql, tuple("member"))
   assert.match(sql, tuple("ambassador"))
-  assert.match(sql, new RegExp(`v_ceiling_days\\s+constant int := ${MAX_DAYS_AHEAD};`))
+  assert.match(base, new RegExp(`v_ceiling_days\\s+constant int := ${MAX_DAYS_AHEAD};`))
   // App-only numbers (not in SQL): VELOCITY_PER_IP is passed in as a parameter,
   // NEW_ACCOUNT_WINDOW_DAYS and PROGRAM_START_ISO gate the app before any query.
 })
@@ -166,7 +169,7 @@ function fakeStore(over: Partial<ReferralStore> = {}) {
     },
     async record(p) {
       recorded.push(p)
-      return { status: "rewarded", daysAwarded: 2, reason: null }
+      return { status: "rewarded", daysAwarded: 2, reason: null, friendDays: FRIEND_BONUS_DAYS }
     },
     ...over,
   }
@@ -317,4 +320,63 @@ test("referrer-visible dates are whole days", () => {
     [{ status: "rewarded", days_awarded: 2, created_at: "2026-12-08T13:45:12Z", decided_at: "2026-12-08T13:45:12Z" }],
     "member", NOW)
   assert.equal(s.recent[0].at, "2026-12-08")
+})
+
+// ── migration 52: two-sided reward and late claims ──────────────────────────
+test("the friend's bonus is 3 days, the same number as the SQL function", () => {
+  assert.equal(FRIEND_BONUS_DAYS, 3)
+  const sql = readFileSync(join(__dirname, "../supabase/migrations/52_referral_friend_bonus_and_claims.sql"), "utf8")
+  assert.match(sql, new RegExp(String.raw`referral_friend_days\(\)\s+returns integer[\s\S]*?select ${FRIEND_BONUS_DAYS} `))
+  assert.match(sql, /v_ceiling_days constant int := 180;/)
+})
+
+test("code priority: sign-up metadata, then the code given on purpose, then the link cookie", () => {
+  assert.equal(chooseReferralCode({ metadataRef: "abcd2345", explicitRef: "EFGH6789", cookieRef: "JKLM2345" }), "ABCD2345")
+  assert.equal(chooseReferralCode({ metadataRef: null, explicitRef: "efgh6789", cookieRef: "JKLM2345" }), "EFGH6789")
+  assert.equal(chooseReferralCode({ metadataRef: "bad", explicitRef: "nope", cookieRef: "jklm2345" }), "JKLM2345")
+  assert.equal(chooseReferralCode({ metadataRef: null, explicitRef: null, cookieRef: null }), null)
+})
+
+test("the Google callback's ?ref is used when there is no sign-up metadata", async () => {
+  const { store, recorded } = fakeStore()
+  const out = await attributeReferral(store, hash, { ...goodInput, cookieRef: null, explicitRef: "abcd2345" })
+  assert.equal(out.outcome, "recorded")
+  assert.equal(recorded[0].code, "ABCD2345")
+  assert.equal(recorded[0].lateClaim, false)
+})
+
+test("a late claim skips the 60-minute window but keeps the 7-day and launch limits", async () => {
+  const twoDays = { ...goodInput, cookieRef: null, explicitRef: "ABCD2345", createdAt: iso(NOW - 2 * DAY), emailConfirmedAt: iso(NOW - 2 * DAY) }
+  const { store, recorded } = fakeStore()
+  assert.equal((await attributeReferral(store, hash, twoDays)).outcome, "not_new")
+  const late = await attributeReferral(store, hash, { ...twoDays, lateClaim: true })
+  assert.equal(late.outcome, "recorded")
+  assert.equal(recorded.length, 1)
+  assert.equal(recorded[0].lateClaim, true)
+  assert.equal((await attributeReferral(store, hash, { ...twoDays, lateClaim: true, createdAt: iso(NOW - 8 * DAY) })).outcome, "not_new")
+  assert.equal((await attributeReferral(store, hash, { ...twoDays, lateClaim: true, createdAt: "2026-12-01T00:00:00Z" })).outcome, "not_new")
+  assert.equal((await attributeReferral(store, hash, { ...twoDays, lateClaim: true, emailConfirmedAt: null })).outcome, "unconfirmed")
+})
+
+test("the friend's bonus days come back from the store", async () => {
+  const { store } = fakeStore()
+  const out = await attributeReferral(store, hash, goodInput)
+  assert.ok(out.outcome === "recorded" && out.friendDays === FRIEND_BONUS_DAYS)
+})
+
+test("claim replies: success names the bonus, refusals say what the student can fix", () => {
+  const ok = claimReply({ outcome: "recorded", status: "rewarded", daysAwarded: 3, reason: null, friendDays: 3 }, 3)
+  assert.equal(ok.ok, true)
+  assert.match(ok.message, /3 extra days/)
+  const held = claimReply({ outcome: "recorded", status: "held", daysAwarded: 0, reason: "velocity_network", friendDays: 0 }, 3)
+  assert.equal(held.ok, true)
+  assert.doesNotMatch(held.message, /velocity|network/)
+  assert.match(claimReply({ outcome: "recorded", status: "rejected", daysAwarded: 0, reason: "self_referral", friendDays: 0 }, 3).message, /your own code/)
+  const odd = claimReply({ outcome: "recorded", status: "rejected", daysAwarded: 0, reason: "disposable_email", friendDays: 0 }, 3)
+  assert.equal(odd.ok, false)
+  assert.doesNotMatch(odd.message, /disposable/)
+  assert.equal(claimReply({ outcome: "unknown_code" }, 3).status, 404)
+  assert.equal(claimReply({ outcome: "not_new" }, 3).status, 422)
+  assert.equal(claimReply({ outcome: "disabled" }, 3).status, 202)
+  assert.equal(claimReply({ outcome: "error" }, 3).status, 503)
 })

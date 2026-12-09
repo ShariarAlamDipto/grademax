@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Suspense } from "react"
 import { safeNextPath } from "@/lib/safeRedirect"
 import { normalizeCode } from "@/lib/referrals/code"
+import { FRIEND_BONUS_DAYS, REF_PARAM } from "@/lib/referrals/constants"
 
 function isInAppBrowser(): boolean {
   if (typeof navigator === "undefined") return false
@@ -20,17 +21,22 @@ function LoginForm() {
   // send a just-authenticated user to an external origin.
   const nextUrl = safeNextPath(searchParams.get("next"))
   const callbackError = searchParams.get("error")
+  // /auth/callback sends ?confirmed=1 when the email link was opened on another device.
+  const justConfirmed = searchParams.get("confirmed") === "1"
   const isAdminRedirect = nextUrl.startsWith("/admin")
-  // A referral link (/r/CODE) arrives as ?mode=signup&ref=CODE. The code is also
-  // kept in an httpOnly cookie for the Google path; here it is written into the
-  // new account's metadata so a confirmation opened on another device still counts.
-  const referralCode = normalizeCode(searchParams.get("ref"))
+  // A referral link (/r/CODE) arrives as ?mode=signup&ref=CODE. Email sign-up
+  // writes the code into the new account's metadata (so a confirmation opened on
+  // another device still counts); Google carries it on the callback URL. The
+  // /r/ cookie is only the fallback. A student may also type a friend's code.
+  const linkCode = normalizeCode(searchParams.get(REF_PARAM))
+  const [typedCode, setTypedCode] = useState("")
+  const referralCode = linkCode ?? normalizeCode(typedCode)
   const [mode, setMode] = useState<"signin" | "signup">(searchParams.get("mode") === "signup" ? "signup" : "signin")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [fullName, setFullName] = useState("")
   const [error, setError] = useState(callbackError || "")
-  const [success, setSuccess] = useState("")
+  const [success, setSuccess] = useState(justConfirmed ? "Your email is confirmed. Sign in with your email and password to continue." : "")
   const [loading, setLoading] = useState(false)
   const [inAppBrowser, setInAppBrowser] = useState(false)
 
@@ -40,11 +46,12 @@ function LoginForm() {
 
   const signInWithGoogle = useCallback(async () => {
     if (isInAppBrowser()) return
-    await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}` },
-    })
-  }, [nextUrl])
+    const callback = new URL("/auth/callback", window.location.origin)
+    callback.searchParams.set("next", nextUrl)
+    // Only on sign-up: the server still refuses it for an existing account.
+    if (referralCode && mode === "signup") callback.searchParams.set(REF_PARAM, referralCode)
+    await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback.toString() } })
+  }, [nextUrl, referralCode, mode])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,6 +62,11 @@ function LoginForm() {
     if (mode === "signup") {
       if (!fullName.trim()) {
         setError("Please enter your full name")
+        setLoading(false)
+        return
+      }
+      if (typedCode.trim() && !referralCode) {
+        setError("That friend's code doesn't look right. Codes have 8 letters and numbers, or leave the box empty.")
         setLoading(false)
         return
       }
@@ -128,7 +140,7 @@ function LoginForm() {
       {referralCode && !isAdminRedirect && (
         <div role="note" className="rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 p-3 mb-4 text-sm text-blue-800 dark:text-blue-300">
           {mode === "signup"
-            ? "A friend invited you. The invite counts when you create a new account with an email that has never been used on GradeMax."
+            ? `A friend invited you. Create a new account with an email that has never been used on GradeMax and you get ${FRIEND_BONUS_DAYS} extra days of Pro.`
             : "Referral links are for new accounts only. Signing in to an existing account works as normal, but does not count as a referral."}
         </div>
       )}
@@ -141,6 +153,26 @@ function LoginForm() {
           <p className="text-amber-700 dark:text-amber-400">
             Tap <strong>⋮</strong> (three dots) then <strong>&quot;Open in browser&quot;</strong> — or use your email and password below instead.
           </p>
+        </div>
+      )}
+
+      {/* Optional friend's code: used by both Google and email sign-up */}
+      {mode === "signup" && !linkCode && !isAdminRedirect && (
+        <div className="mb-4">
+          <label htmlFor="friend-code" className="block text-sm text-gray-600 dark:text-white/70 mb-1">
+            Friend&apos;s code <span className="text-gray-400 dark:text-white/40">(optional, {FRIEND_BONUS_DAYS} extra days of Pro)</span>
+          </label>
+          <input
+            id="friend-code"
+            type="text"
+            value={typedCode}
+            onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
+            placeholder="8 letters and numbers"
+            maxLength={32}
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full rounded-lg bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-white/10 px-3 py-2 text-sm tracking-wider text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/30 focus:outline-none focus:border-blue-400 dark:focus:border-white/30 focus:ring-1 focus:ring-blue-400/30 dark:focus:ring-white/10"
+          />
         </div>
       )}
 

@@ -1,11 +1,17 @@
 // Referral program numbers. The SQL function in
-// supabase/migrations/50_referrals.sql carries the same values (it is the final
+// supabase/migrations/51_referral_days.sql (rules) and 50_referrals.sql carry the same values (it is the final
 // authority); tests/referrals.test.ts fails if the two ever differ.
 
 export type ReferralTier = "member" | "ambassador"
 
 /** Days of Pro a referrer earns for one qualified signup. */
-export const REFERRAL_DAYS: Record<ReferralTier, number> = { member: 2, ambassador: 3 }
+export const REFERRAL_DAYS: Record<ReferralTier, number> = { member: 3, ambassador: 5 }
+
+/**
+ * Extra days of Pro the referred friend gets on top of the welcome pack, so
+ * both people gain (migration 52, referral_friend_days()).
+ */
+export const FRIEND_BONUS_DAYS = 3
 
 /** Rewarded signups one referrer can be paid for in a calendar month (Dhaka time). */
 export const MONTHLY_CAP: Record<ReferralTier, number> = { member: 10, ambassador: 30 }
@@ -36,6 +42,16 @@ export const VELOCITY_PER_REFERRER: Record<ReferralTier, number> = { member: 5, 
  * phones, and a hold is only a delay for an admin, never a rejection.
  */
 export const VELOCITY_PER_IP = 5
+
+/** The query parameter that carries a code: /login?ref=CODE and /auth/callback?ref=CODE (Google). */
+export const REF_PARAM = "ref"
+
+/**
+ * A code kept on the account (app_metadata, which only the server can write)
+ * when its sign-up could not be attributed at the time. It is tried again on
+ * the next sign-in, as a late claim.
+ */
+export const PENDING_REF_KEY = "referral_pending"
 
 export const REF_COOKIE = "gm_ref"
 export const REF_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
